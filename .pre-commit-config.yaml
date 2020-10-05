@@ -1,0 +1,27 @@
+repos:
+  - repo: local
+    hooks:
+      - id: prospector
+        name: prospector
+        entry: prospector --absolute-path
+        language: system
+        types: [python]
+        pass_filenames: true
+      - id: black
+        name: black
+        entry: black
+        language: system
+        types: [python]
+        pass_filenames: true
+      - id: isort
+        name: isort
+        entry: isort -rc
+        language: system
+        types: [python]
+        pass_filenames: true
+      - id: mypy
+        name: mypy
+        entry: mypy
+        language: system
+        types: [python]
+        pass_filenames: true
