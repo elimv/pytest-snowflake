@@ -29,6 +29,7 @@ class _MockedCursor:
             raise DatabaseError(f"{ER_CURSOR_IS_CLOSED}: Cursor is closed in execute.")
 
         result_set_creator = self._mock_snowflake.get(query)
+        self._mock_snowflake.mark_query_as_executed(query)
         self._current_results_generator = result_set_creator(self._output_mode)
         return self
 
@@ -67,6 +68,7 @@ class _MockedCursor:
 class MockSnowflake:
     def __init__(self):
         self._query_result_set_creators: Dict[str, ResultSetCreatorType] = {}
+        self._queries_executed: List[str] = []
 
     def register_query(self, query: str, result_set_creator: ResultSetCreatorType) -> None:
         self._query_result_set_creators[query] = result_set_creator
@@ -96,6 +98,13 @@ class MockSnowflake:
                 "Note each 'added' query can only be executed once."
             ) from exc
         return result_set_creator
+
+    @property
+    def queries_executed(self) -> List[str]:
+        return self._queries_executed
+
+    def mark_query_as_executed(self, query: str) -> None:
+        self._queries_executed.append(query)
 
 
 @pytest.fixture

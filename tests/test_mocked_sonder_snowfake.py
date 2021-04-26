@@ -151,3 +151,16 @@ def test_mocked_cursor_cannot_be_used_after_it_is_closed(snowfake, query, csv_fi
 
     with pytest.raises(DatabaseError, match="252006: Cursor is closed in execute."):
         cursor.execute(query)
+
+
+def test_mocked_cursor_tracks_queries(snowfake, query, csv_file):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+
+    executed_queries = snowfake.queries_executed
+    assert len(executed_queries) == 1
+    assert executed_queries[0] == query
