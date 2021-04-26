@@ -2,6 +2,7 @@ import textwrap
 
 import pytest
 import snowflake
+from snowflake.connector import DatabaseError, DictCursor
 
 
 @pytest.fixture
@@ -55,6 +56,29 @@ def test_mocked_cursor_returns_empty_list_when_calling_fetchall_more_than_once(
     assert len(results) == 0
 
 
+@pytest.mark.parametrize(
+    "num_rows_requested,expected_num_rows_returned",
+    [(1, [1, 1, 1, 1, 0]), (2, [2, 2, 0]), (3, [3, 1, 0])],
+)
+def test_mocked_cursor_returns_number_of_rows_requested_when_calling_fetchmany(
+    snowfake, query, csv_file, num_rows_requested, expected_num_rows_returned
+):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+
+    rows = cursor.fetchmany(num_rows_requested)
+    num_rows_returned = [len(rows)]
+    while num_rows_returned[-1] > 0:
+        rows = cursor.fetchmany(num_rows_requested)
+        num_rows_returned.append(len(rows))
+
+    assert num_rows_returned == expected_num_rows_returned
+
+
 def test_mocked_cursor_returns_single_tuple_when_calling_fetchone(snowfake, query, csv_file):
     snowfake.register_query_from_csv(query=query, path=csv_file)
 
@@ -78,4 +102,52 @@ def test_mocked_cursor_raises_error_when_no_result_set_provided_for_query(
         ValueError,
         match=r"^No mocked query can be found for the query provided",
     ):
+        cursor.execute(query)
+
+
+def test_mocked_cursor_returns_tuple_when_using_dict_cursor(snowfake, query, csv_file):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    result = cursor.fetchone()
+    assert isinstance(result, tuple)
+
+
+def test_mocked_cursor_returns_dictionary_when_using_dict_cursor(snowfake, query, csv_file):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor(cursor_class=DictCursor)
+
+    cursor.execute(query)
+    result = cursor.fetchone()
+    assert isinstance(result, dict)
+
+
+def test_mocked_cursor_can_be_iterated_over_to_get_rows(snowfake, query, csv_file):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    rows = []
+    for row in cursor:
+        rows.append(row)
+
+    assert len(rows) == 4
+
+
+def test_mocked_cursor_cannot_be_used_after_it_is_closed(snowfake, query, csv_file):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.close()
+
+    with pytest.raises(DatabaseError, match="252006: Cursor is closed in execute."):
         cursor.execute(query)

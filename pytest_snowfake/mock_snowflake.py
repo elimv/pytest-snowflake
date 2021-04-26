@@ -4,8 +4,9 @@ from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 
 import pandas as pd
 import pytest
-from snowflake.connector import DictCursor
+from snowflake.connector import DatabaseError, DictCursor
 from snowflake.connector.cursor import SnowflakeCursor
+from snowflake.connector.errorcode import ER_CURSOR_IS_CLOSED
 
 CURSOR_TYPE_TO_OUTPUT_MODE = {
     DictCursor: "dict",
@@ -21,8 +22,12 @@ class _MockedCursor:
         self._output_mode = output_mode
         self._mock_snowflake = mock_snowflake
         self._current_results_generator: Optional[Iterator[OutputType]] = None
+        self._is_closed = False
 
     def execute(self, query: str) -> _MockedCursor:
+        if self._is_closed:
+            raise DatabaseError(f"{ER_CURSOR_IS_CLOSED}: Cursor is closed in execute.")
+
         result_set_creator = self._mock_snowflake.get(query)
         self._current_results_generator = result_set_creator(self._output_mode)
         return self
@@ -56,7 +61,7 @@ class _MockedCursor:
         return self._current_results_generator
 
     def close(self):
-        pass
+        self._is_closed = True
 
 
 class MockSnowflake:
