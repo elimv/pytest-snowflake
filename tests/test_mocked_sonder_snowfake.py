@@ -11,6 +11,11 @@ def query():
 
 
 @pytest.fixture
+def another_query():
+    return "SELECT * FROM another_test_table"
+
+
+@pytest.fixture
 def query_with_param():
     return "SELECT * FROM TABLE(%s)"
 
@@ -245,3 +250,33 @@ def test_mocked_cursor_can_allow_non_registered_queries(snowfake):
     executed_queries = snowfake.queries_executed
     assert len(executed_queries) == 1
     assert executed_queries[0] == (non_registered_query, None)
+
+
+def test_mocked_cursor_does_not_raise_assertion_error_if_all_have_been_executed(
+    snowfake, query, another_query, csv_file, other_csv_file
+):
+    snowfake.register_query_from_csv(query=query, path=other_csv_file)
+    snowfake.register_query_from_csv(query=another_query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    cursor.execute(another_query)
+
+    snowfake.assert_all_registered_queries_have_been_executed()
+
+
+def test_mocked_cursor_raises_assertion_error_if_not_all_have_been_executed(
+    snowfake, query, another_query, csv_file, other_csv_file
+):
+    snowfake.register_query_from_csv(query=query, path=other_csv_file)
+    snowfake.register_query_from_csv(query=another_query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+
+    with pytest.raises(AssertionError):
+        snowfake.assert_all_registered_queries_have_been_executed()

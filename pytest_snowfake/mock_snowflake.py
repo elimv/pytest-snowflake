@@ -130,6 +130,13 @@ class MockSnowflake:
         if allow_non_registered_queries is not None:
             self._configurations["allow_non_registered_queries"] = allow_non_registered_queries
 
+    def assert_all_registered_queries_have_been_executed(self):
+        all_queries = set(self._query_result_set_creators.keys())
+        executed_queries = set(self._queries_executed)
+
+        unexecuted_queries = all_queries - executed_queries
+        assert not unexecuted_queries
+
 
 @pytest.fixture
 def snowfake(mocker) -> MockSnowflake:
