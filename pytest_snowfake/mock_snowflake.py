@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple, Union
 
 import pandas as pd
 import pytest
@@ -15,6 +15,7 @@ CURSOR_TYPE_TO_OUTPUT_MODE = {
 
 OutputType = Union[Tuple[Any, ...], Dict[str, Any]]
 ResultSetCreatorType = Callable[[str], Iterator[OutputType]]
+QueryParamsType = Optional[Iterable]
 
 
 class _MockedCursor:
@@ -24,12 +25,12 @@ class _MockedCursor:
         self._current_results_generator: Optional[Iterator[OutputType]] = None
         self._is_closed = False
 
-    def execute(self, query: str) -> _MockedCursor:
+    def execute(self, query: str, params: QueryParamsType = None) -> _MockedCursor:
         if self._is_closed:
             raise DatabaseError(f"{ER_CURSOR_IS_CLOSED}: Cursor is closed in execute.")
 
-        result_set_creator = self._mock_snowflake.get(query)
-        self._mock_snowflake.mark_query_as_executed(query)
+        result_set_creator = self._mock_snowflake.get(query, params)
+        self._mock_snowflake.mark_query_as_executed(query, params)
         self._current_results_generator = result_set_creator(self._output_mode)
         return self
 
@@ -67,13 +68,19 @@ class _MockedCursor:
 
 class MockSnowflake:
     def __init__(self):
-        self._query_result_set_creators: Dict[str, ResultSetCreatorType] = {}
-        self._queries_executed: List[str] = []
+        self._query_result_set_creators: Dict[
+            Tuple[str, QueryParamsType], ResultSetCreatorType
+        ] = {}
+        self._queries_executed: List[Tuple[str, Optional[Iterable]]] = []
 
-    def register_query(self, query: str, result_set_creator: ResultSetCreatorType) -> None:
-        self._query_result_set_creators[query] = result_set_creator
+    def register_query(
+        self, query: str, result_set_creator: ResultSetCreatorType, params: QueryParamsType = None
+    ) -> None:
+        self._query_result_set_creators[(query, params)] = result_set_creator
 
-    def register_query_from_csv(self, query: str, path: str) -> None:
+    def register_query_from_csv(
+        self, query: str, path: str, params: QueryParamsType = None
+    ) -> None:
         def result_set_creator(output_mode: str = "tuple") -> Iterator[OutputType]:
             df: pd.DataFrame = pd.read_csv(path)
             result_set_iter = df.itertuples(index=False, name=None)
@@ -81,16 +88,16 @@ class MockSnowflake:
                 result_set_iter = (dict(zip(df.columns, tup)) for tup in result_set_iter)
             return result_set_iter
 
-        self.register_query(query, result_set_creator=result_set_creator)
+        self.register_query(query, result_set_creator=result_set_creator, params=params)
 
     def create_cursor(self, cursor_class=SnowflakeCursor) -> _MockedCursor:
         output_mode = CURSOR_TYPE_TO_OUTPUT_MODE[cursor_class]
         mocked_cursor = _MockedCursor(mock_snowflake=self, output_mode=output_mode)
         return mocked_cursor
 
-    def get(self, query: str) -> ResultSetCreatorType:
+    def get(self, query: str, params: QueryParamsType = None) -> ResultSetCreatorType:
         try:
-            result_set_creator = self._query_result_set_creators.pop(query)
+            result_set_creator = self._query_result_set_creators.pop((query, params))
         except KeyError as exc:
             raise ValueError(
                 "No mocked query can be found for the query provided!\n"
@@ -100,11 +107,11 @@ class MockSnowflake:
         return result_set_creator
 
     @property
-    def queries_executed(self) -> List[str]:
+    def queries_executed(self) -> List[Tuple[str, QueryParamsType]]:
         return self._queries_executed
 
-    def mark_query_as_executed(self, query: str) -> None:
-        self._queries_executed.append(query)
+    def mark_query_as_executed(self, query: str, params: QueryParamsType = None) -> None:
+        self._queries_executed.append((query, params))
 
 
 @pytest.fixture

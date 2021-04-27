@@ -7,7 +7,12 @@ from snowflake.connector import DatabaseError, DictCursor
 
 @pytest.fixture
 def query():
-    return "xyz"
+    return "SELECT * FROM test_table"
+
+
+@pytest.fixture
+def query_with_param():
+    return "SELECT * FROM TABLE(%s)"
 
 
 @pytest.fixture
@@ -28,6 +33,26 @@ def sample_csv_data():
 def csv_file(tmp_path, sample_csv_data):
     csv_path = tmp_path / "test-data.csv"
     csv_path.write_text(sample_csv_data)
+    return str(csv_path)
+
+
+@pytest.fixture
+def other_sample_csv_data():
+    csv_string = textwrap.dedent(
+        """
+        index,country,capital
+        1,Canada,Ottawa
+        2,France,Paris
+        3,Germany,Berlin
+        """
+    )
+    return csv_string
+
+
+@pytest.fixture
+def other_csv_file(tmp_path, other_sample_csv_data):
+    csv_path = tmp_path / "other-test-data.csv"
+    csv_path.write_text(other_sample_csv_data)
     return str(csv_path)
 
 
@@ -163,4 +188,24 @@ def test_mocked_cursor_tracks_queries(snowfake, query, csv_file):
 
     executed_queries = snowfake.queries_executed
     assert len(executed_queries) == 1
-    assert executed_queries[0] == query
+    assert executed_queries[0] == (query, None)
+
+
+def test_mocked_cursor_execute_uses_query_params_to_differentiate_registered_queries(
+    snowfake, query, query_with_param, csv_file, other_csv_file
+):
+    table_name = "people"
+    query_params = (table_name,)
+
+    snowfake.register_query_from_csv(query=query_with_param, params=query_params, path=csv_file)
+    snowfake.register_query_from_csv(query=query, params=("countries",), path=other_csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query_with_param, params=query_params)
+
+    executed_queries = snowfake.queries_executed
+    assert len(executed_queries) == 1
+    assert executed_queries[0] == (query_with_param, query_params)
+    assert cursor.fetchone() == (1, "Alice", 39)
