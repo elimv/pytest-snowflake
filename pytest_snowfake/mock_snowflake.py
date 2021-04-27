@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, Iterable, Iterator, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 
 import pandas as pd
 import pytest
@@ -15,7 +15,10 @@ CURSOR_TYPE_TO_OUTPUT_MODE = {
 
 OutputType = Union[Tuple[Any, ...], Dict[str, Any]]
 ResultSetCreatorType = Callable[[str], Iterator[OutputType]]
-QueryParamsType = Optional[Iterable]
+ScalarType = Union[str, int, float]
+QueryParamsType = Optional[
+    Union[Tuple[ScalarType], List[ScalarType], Dict[str, ScalarType], ScalarType]
+]
 
 
 class _MockedCursor:
@@ -71,7 +74,7 @@ class MockSnowflake:
         self._query_result_set_creators: Dict[
             Tuple[str, QueryParamsType], ResultSetCreatorType
         ] = {}
-        self._queries_executed: List[Tuple[str, Optional[Iterable]]] = []
+        self._queries_executed: List[Tuple[str, QueryParamsType]] = []
 
     def register_query(
         self, query: str, result_set_creator: ResultSetCreatorType, params: QueryParamsType = None

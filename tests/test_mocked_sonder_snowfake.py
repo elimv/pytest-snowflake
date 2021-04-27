@@ -209,3 +209,22 @@ def test_mocked_cursor_execute_uses_query_params_to_differentiate_registered_que
     assert len(executed_queries) == 1
     assert executed_queries[0] == (query_with_param, query_params)
     assert cursor.fetchone() == (1, "Alice", 39)
+
+
+def test_mocked_cursor_single_query_param_can_be_passed_as_scalar(
+    snowfake, query_with_param, csv_file
+):
+    table_name = "people"
+    query_params = table_name
+
+    snowfake.register_query_from_csv(query=query_with_param, params=query_params, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query_with_param, params=query_params)
+
+    executed_queries = snowfake.queries_executed
+    assert len(executed_queries) == 1
+    assert executed_queries[0] == (query_with_param, query_params)
+    assert cursor.fetchone() == (1, "Alice", 39)
