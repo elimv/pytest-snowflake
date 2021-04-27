@@ -69,8 +69,15 @@ class _MockedCursor:
         self._is_closed = True
 
 
+def _empty_result_set_creator(
+    output_type: str,  # pylint: disable=unused-argument
+) -> Iterator[OutputType]:
+    return iter([])
+
+
 class MockSnowflake:
     def __init__(self):
+        self._configurations = {"allow_non_registered_queries": False}
         self._query_result_set_creators: Dict[
             Tuple[str, QueryParamsType], ResultSetCreatorType
         ] = {}
@@ -102,11 +109,14 @@ class MockSnowflake:
         try:
             result_set_creator = self._query_result_set_creators.pop((query, params))
         except KeyError as exc:
-            raise ValueError(
-                "No mocked query can be found for the query provided!\n"
-                "Use `add_query_result` to specify the queries expected. "
-                "Note each 'added' query can only be executed once."
-            ) from exc
+            if self._configurations["allow_non_registered_queries"]:
+                result_set_creator = _empty_result_set_creator
+            else:
+                raise ValueError(
+                    "No mocked query can be found for the query provided!\n"
+                    "Use `add_query_result` to specify the queries expected. "
+                    "Note each 'added' query can only be executed once."
+                ) from exc
         return result_set_creator
 
     @property
@@ -115,6 +125,10 @@ class MockSnowflake:
 
     def mark_query_as_executed(self, query: str, params: QueryParamsType = None) -> None:
         self._queries_executed.append((query, params))
+
+    def configure(self, allow_non_registered_queries: bool = None) -> None:
+        if allow_non_registered_queries is not None:
+            self._configurations["allow_non_registered_queries"] = allow_non_registered_queries
 
 
 @pytest.fixture

@@ -228,3 +228,20 @@ def test_mocked_cursor_single_query_param_can_be_passed_as_scalar(
     assert len(executed_queries) == 1
     assert executed_queries[0] == (query_with_param, query_params)
     assert cursor.fetchone() == (1, "Alice", 39)
+
+
+def test_mocked_cursor_can_allow_non_registered_queries(snowfake):
+    snowfake.configure(allow_non_registered_queries=True)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    non_registered_query = "CREATE TABLE some_table"
+    cursor.execute(non_registered_query)
+
+    result = cursor.fetchall()
+    assert result == []
+
+    executed_queries = snowfake.queries_executed
+    assert len(executed_queries) == 1
+    assert executed_queries[0] == (non_registered_query, None)
