@@ -285,3 +285,30 @@ def test_mocked_cursor_raises_assertion_error_if_not_all_have_been_executed(
 
     with pytest.raises(AssertionError):
         snowfake.assert_all_registered_queries_have_been_executed()
+
+
+def test_mocked_cursor_only_allows_each_query_to_be_executed_once_by_default(
+    snowfake, query, csv_file
+):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    with pytest.raises(ValueError, match="No mocked query can be found for the query provided!"):
+        cursor.execute(query)
+
+
+def test_mocked_cursor_can_be_configured_to_allow_same_query_multiple_times(
+    snowfake, query, csv_file
+):
+    snowfake.allow_query_to_be_executed_multiple_times = True
+
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    cursor.execute(query)

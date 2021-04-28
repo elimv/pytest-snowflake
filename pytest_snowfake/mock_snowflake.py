@@ -80,6 +80,7 @@ class MockSnowflake:
         self._configurations = {
             "allow_non_registered_queries": False,
             "require_all_registered_queries_to_be_executed": True,
+            "allow_query_to_be_executed_multiple_times": False,
         }
         self._query_result_set_creators: Dict[
             Tuple[str, QueryParamsType], ResultSetCreatorType
@@ -109,8 +110,12 @@ class MockSnowflake:
         return mocked_cursor
 
     def get(self, query: str, params: QueryParamsType = None) -> ResultSetCreatorType:
+        key = (query, params)
         try:
-            result_set_creator = self._query_result_set_creators.pop((query, params))
+            result_set_creator = self._query_result_set_creators[key]
+
+            if not self._configurations["allow_query_to_be_executed_multiple_times"]:
+                del self._query_result_set_creators[key]
         except KeyError as exc:
             if self._configurations["allow_non_registered_queries"]:
                 result_set_creator = _empty_result_set_creator
@@ -128,6 +133,16 @@ class MockSnowflake:
 
     def mark_query_as_executed(self, query: str, params: QueryParamsType = None) -> None:
         self._queries_executed.append((query, params))
+
+    @property
+    def allow_query_to_be_executed_multiple_times(self) -> bool:
+        return self._configurations["allow_query_to_be_executed_multiple_times"]
+
+    @allow_query_to_be_executed_multiple_times.setter
+    def allow_query_to_be_executed_multiple_times(self, value: bool) -> None:
+        if not isinstance(value, bool):
+            raise ValueError(f"Configuration value must be a bool! (Got: {type(value)})")
+        self._configurations["allow_query_to_be_executed_multiple_times"] = value
 
     @property
     def allow_non_registered_queries(self) -> bool:

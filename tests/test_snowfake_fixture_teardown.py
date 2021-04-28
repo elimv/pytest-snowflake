@@ -32,7 +32,7 @@ def test_mocked_cursor_succeeds_when_all_registered_queries_have_been_executed(t
         import snowflake
 
 
-        def test_snowfake_teardown_fails_if_not_all_registered_queries_are_executed(snowfake):
+        def test_snowfake_teardown_passes_if_all_registered_queries_are_executed(snowfake):
             query = "SELECT * FROM table_name"
             another_query = "SELECT * FROM another_table"
 
@@ -60,7 +60,9 @@ def test_mocked_cursor_can_be_configured_to_allow_registered_queries_to_be_not_e
         import snowflake
 
 
-        def test_snowfake_teardown_fails_if_not_all_registered_queries_are_executed(snowfake):
+        def test_snowfake_teardown_passes_if_configured_to_allow_unexecuted_registered_queries(
+            snowfake
+        ):
             snowfake.require_all_registered_queries_to_be_executed = False
             
             query = "SELECT * FROM table_name"
