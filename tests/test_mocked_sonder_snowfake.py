@@ -172,6 +172,7 @@ def test_mocked_cursor_can_be_iterated_over_to_get_rows(snowfake, query, csv_fil
 
 
 def test_mocked_cursor_cannot_be_used_after_it_is_closed(snowfake, query, csv_file):
+    snowfake.require_all_registered_queries_to_be_executed = False
     snowfake.register_query_from_csv(query=query, path=csv_file)
 
     connection = snowflake.connector.connect(user="user", password="password")
@@ -199,6 +200,8 @@ def test_mocked_cursor_tracks_queries(snowfake, query, csv_file):
 def test_mocked_cursor_execute_uses_query_params_to_differentiate_registered_queries(
     snowfake, query, query_with_param, csv_file, other_csv_file
 ):
+    snowfake.require_all_registered_queries_to_be_executed = False
+
     table_name = "people"
     query_params = (table_name,)
 
@@ -236,7 +239,7 @@ def test_mocked_cursor_single_query_param_can_be_passed_as_scalar(
 
 
 def test_mocked_cursor_can_allow_non_registered_queries(snowfake):
-    snowfake.configure(allow_non_registered_queries=True)
+    snowfake.allow_non_registered_queries = True
 
     connection = snowflake.connector.connect(user="user", password="password")
     cursor = connection.cursor()
@@ -270,6 +273,8 @@ def test_mocked_cursor_does_not_raise_assertion_error_if_all_have_been_executed(
 def test_mocked_cursor_raises_assertion_error_if_not_all_have_been_executed(
     snowfake, query, another_query, csv_file, other_csv_file
 ):
+    snowfake.require_all_registered_queries_to_be_executed = False
+
     snowfake.register_query_from_csv(query=query, path=other_csv_file)
     snowfake.register_query_from_csv(query=another_query, path=csv_file)
 

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Generator, Iterator, List, Optional, Tuple, Union
 
 import pandas as pd
 import pytest
@@ -77,7 +77,10 @@ def _empty_result_set_creator(
 
 class MockSnowflake:
     def __init__(self):
-        self._configurations = {"allow_non_registered_queries": False}
+        self._configurations = {
+            "allow_non_registered_queries": False,
+            "require_all_registered_queries_to_be_executed": True,
+        }
         self._query_result_set_creators: Dict[
             Tuple[str, QueryParamsType], ResultSetCreatorType
         ] = {}
@@ -126,9 +129,25 @@ class MockSnowflake:
     def mark_query_as_executed(self, query: str, params: QueryParamsType = None) -> None:
         self._queries_executed.append((query, params))
 
-    def configure(self, allow_non_registered_queries: bool = None) -> None:
-        if allow_non_registered_queries is not None:
-            self._configurations["allow_non_registered_queries"] = allow_non_registered_queries
+    @property
+    def allow_non_registered_queries(self) -> bool:
+        return self._configurations["allow_non_registered_queries"]
+
+    @allow_non_registered_queries.setter
+    def allow_non_registered_queries(self, value: bool) -> None:
+        if not isinstance(value, bool):
+            raise ValueError(f"Configuration value must be a bool! (Got: {type(value)})")
+        self._configurations["allow_non_registered_queries"] = value
+
+    @property
+    def require_all_registered_queries_to_be_executed(self) -> bool:
+        return self._configurations["require_all_registered_queries_to_be_executed"]
+
+    @require_all_registered_queries_to_be_executed.setter
+    def require_all_registered_queries_to_be_executed(self, value: bool) -> None:
+        if not isinstance(value, bool):
+            raise ValueError(f"Configuration value must be a bool! (Got: {type(value)})")
+        self._configurations["require_all_registered_queries_to_be_executed"] = value
 
     def assert_all_registered_queries_have_been_executed(self):
         all_queries = set(self._query_result_set_creators.keys())
@@ -139,11 +158,14 @@ class MockSnowflake:
 
 
 @pytest.fixture
-def snowfake(mocker) -> MockSnowflake:
+def snowfake(mocker) -> Generator[MockSnowflake, None, None]:
     mocked_snowflake = MockSnowflake()
     mocker.patch("snowflake.connector.connection.SnowflakeConnection.connect")
     mocker.patch(
         "snowflake.connector.connection.SnowflakeConnection.cursor",
         mocked_snowflake.create_cursor,
     )
-    return mocked_snowflake
+    yield mocked_snowflake
+
+    if mocked_snowflake.require_all_registered_queries_to_be_executed:
+        mocked_snowflake.assert_all_registered_queries_have_been_executed()
