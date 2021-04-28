@@ -172,7 +172,7 @@ class MockSnowflake:
         assert not unexecuted_queries
 
 
-@pytest.fixture
+@pytest.fixture(scope="function")
 def snowfake(mocker) -> Generator[MockSnowflake, None, None]:
     mocked_snowflake = MockSnowflake()
     mocker.patch("snowflake.connector.connection.SnowflakeConnection.connect")
