@@ -34,7 +34,13 @@ jobs:
       - run:
           name: Run tests
           working_directory: ~/project/pytest-snowflake
-          command: pytest --cov=pytest_snowflake --cov-report=xml tests/
+          command: |
+            # Need to use coverage CLI instead of pytest-cov plugin because
+            # we're testing a pytest plugin. We need coverage to start running
+            # before pytest starts!
+            # See https://stackoverflow.com/questions/62221654/how-to-get-coverage-reporting-when-testing-a-pytest-plugin
+            coverage run --source=pytest_snowflake -m pytest tests/
+            coverage xml
       - run:
           name: Send code coverage report to Code Climate
           working_directory: ~/project/pytest-snowflake
