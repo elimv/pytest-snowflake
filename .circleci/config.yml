@@ -20,9 +20,10 @@ jobs:
       - run:
           name: Run code validation
           command: |
+            set -o xtrace
             isort --check .
             black --check .
-            mypy .
+            mypy pytest_snowflake tests
             flake8 --statistics .
       - run:
           name: Setup Code Climate test-reporter # download test reporter as a static binary
@@ -36,7 +37,7 @@ jobs:
           command: pytest --cov=pytest_snowflake --cov-report=xml tests/
       - run:
           name: Send code coverage report to Code Climate
-          working_directory: ~/project/deng-base
+          working_directory: ~/project/pytest-snowflake
           command: ~/cc-test-reporter after-build --coverage-input-type coverage.py --exit-code $?
       - persist_to_workspace:
           root: ~/project
