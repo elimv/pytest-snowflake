@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-from typing import Any, Callable, Dict, Generator, Iterator, List, Optional, Tuple, Union
-
 import pandas as pd
 import pytest
 from snowflake.connector import DatabaseError, DictCursor
 from snowflake.connector.cursor import SnowflakeCursor
 from snowflake.connector.errorcode import ER_CURSOR_IS_CLOSED
+from typing import Any, Callable, Dict, Generator, Iterator, List, Optional, Tuple, Union
 
 CURSOR_TYPE_TO_OUTPUT_MODE = {
     DictCursor: "dict",

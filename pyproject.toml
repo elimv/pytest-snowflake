@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Python pytest plugin to mock Snowflake connections"
 authors = ["Patrick Lazarus <patrick.lazarus@sonder.com>"]
 packages = [
-    { include = "pytest_snowfake"}
+    { include = "pytest_snowflake"}
 ]
 
 [tool.poetry.dependencies]
@@ -23,7 +23,7 @@ flake8 = "^3.9.1"
 isort = "^5.8.0"
 
 [tool.poetry.plugins.pytest11]
-snowfake = "pytest_snowfake.mock_snowflake"
+snowfake = "pytest_snowflake.mock_snowflake"
 
 [tool.black]
 line-length = 100
