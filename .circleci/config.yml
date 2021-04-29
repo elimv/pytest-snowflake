@@ -1,0 +1,77 @@
+version: 2.1
+orbs:
+  aws-ecr: circleci/aws-ecr@6.2.0
+jobs:
+  build_and_test:
+    docker:
+      - image: circleci/python:3.7
+    working_directory: ~/project/pytest-snowflake
+    steps:
+      - checkout:
+          path: ~/project/pytest-snowflake
+      - setup_remote_docker:
+          docker_layer_caching: true
+      - run:
+          name: Install dependencies (without having poetry use a virtualenv)
+          command: |
+            poetry config virtualenvs.create false
+            poetry config experimental.new-installer false
+            poetry install
+      - run:
+          name: Run code validation
+          command: |
+            set -o xtrace
+            isort --check .
+            black --check .
+            mypy pytest_snowflake tests
+            flake8 --statistics .
+      - run:
+          name: Setup Code Climate test-reporter # download test reporter as a static binary
+          command: |
+            curl -L https://codeclimate.com/downloads/test-reporter/test-reporter-latest-linux-amd64 > ~/cc-test-reporter
+            chmod +x ~/cc-test-reporter
+            ~/cc-test-reporter before-build
+      - run:
+          name: Run tests
+          working_directory: ~/project/pytest-snowflake
+          command: pytest --cov=pytest_snowflake --cov-report=xml tests/
+      - run:
+          name: Send code coverage report to Code Climate
+          working_directory: ~/project/pytest-snowflake
+          command: ~/cc-test-reporter after-build --coverage-input-type coverage.py --exit-code $?
+      - persist_to_workspace:
+          root: ~/project
+          paths:
+            - pytest-snowflake
+  publish_package:
+    docker:
+      - image: circleci/python:3.7
+    working_directory: ~/project/pytest-snowflake
+    steps:
+      - attach_workspace:
+          at: ~/project
+      - run:
+          name: Build and publish package
+          command: |
+            poetry version ${CIRCLE_TAG}
+            poetry build
+            poetry publish --repository sonder -u ${NEXUS_PYTHON_USER} -p ${NEXUS_PYTHON_PASSWORD}
+
+
+workflows:
+  version: 2
+  build_test_push:
+    jobs:
+      - build_and_test:
+          filters: &publish-package-tag-filters
+            tags:
+              only: /^[0-9]+\.[0-9]+\.[0-9]+$/
+      - publish_package:
+          context:
+            - dockerization
+          requires:
+            - build_and_test
+          filters:
+            <<: *publish-package-tag-filters
+            branches:
+              ignore: /.*/
