@@ -7,17 +7,17 @@ def test_mocked_cursor_requires_all_registered_queries_to_be_executed_by_default
         """
         import snowflake
 
-        
+
         def test_snowfake_teardown_fails_if_not_all_registered_queries_are_executed(snowfake):
             query = "SELECT * FROM table_name"
             another_query = "SELECT * FROM another_table"
-            
+
             snowfake.register_query(query=query, result_set_creator=lambda mode: iter([1]))
             snowfake.register_query(query=another_query, result_set_creator=lambda mode: iter([1]))
-            
+
             connection = snowflake.connector.connect(user="user", password="password")
             cursor = connection.cursor()
-        
+
             cursor.execute(query)
         """
     )
@@ -67,7 +67,7 @@ def test_mocked_cursor_can_be_configured_to_allow_registered_queries_to_be_not_e
             snowfake
         ):
             snowfake.require_all_registered_queries_to_be_executed = False
-            
+
             query = "SELECT * FROM table_name"
             another_query = "SELECT * FROM another_table"
 

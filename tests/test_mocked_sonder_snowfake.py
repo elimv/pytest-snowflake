@@ -1,7 +1,6 @@
-import textwrap
-
 import pytest
 import snowflake
+import textwrap
 from snowflake.connector import DatabaseError, DictCursor
 
 
