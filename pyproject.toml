@@ -3,9 +3,11 @@ name = "pytest-snowflake"
 version = "0.1.0"
 description = "Python pytest plugin to mock Snowflake connections"
 authors = ["Patrick Lazarus <patrick.lazarus@sonder.com>"]
-packages = [
-    { include = "pytest_snowflake"}
-]
+packages = [{ include = "pytest_snowflake"}]
+
+[[tool.poetry.source]]
+name = "sonder"
+url = "https://nexus.infra.sndr.to/repository/sonder-python/"
 
 [tool.poetry.dependencies]
 python = "^3.7"
