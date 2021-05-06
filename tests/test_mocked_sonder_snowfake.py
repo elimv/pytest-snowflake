@@ -1,0 +1,336 @@
+import pytest
+import snowflake
+import textwrap
+from snowflake.connector import DatabaseError, DictCursor
+
+
+@pytest.fixture
+def query():
+    return "SELECT * FROM test_table"
+
+
+@pytest.fixture
+def another_query():
+    return "SELECT * FROM another_test_table"
+
+
+@pytest.fixture
+def query_with_param():
+    return "SELECT * FROM TABLE(%s)"
+
+
+@pytest.fixture
+def sample_csv_data():
+    csv_string = textwrap.dedent(
+        """
+        index,name,age
+        1,Alice,39
+        2,Bob,24
+        3,Charlie,7
+        5,Elisabeth,54
+        """
+    )
+    return csv_string
+
+
+@pytest.fixture
+def csv_file(tmp_path, sample_csv_data):
+    csv_path = tmp_path / "test-data.csv"
+    csv_path.write_text(sample_csv_data)
+    return str(csv_path)
+
+
+@pytest.fixture
+def other_sample_csv_data():
+    csv_string = textwrap.dedent(
+        """
+        index,country,capital
+        1,Canada,Ottawa
+        2,France,Paris
+        3,Germany,Berlin
+        """
+    )
+    return csv_string
+
+
+@pytest.fixture
+def other_csv_file(tmp_path, other_sample_csv_data):
+    csv_path = tmp_path / "other-test-data.csv"
+    csv_path.write_text(other_sample_csv_data)
+    return str(csv_path)
+
+
+def test_mocked_cursor_returns_data_read_from_csv_file_when_queried(snowfake, query, csv_file):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    results = cursor.fetchall()
+    assert len(results) == 4
+
+
+def test_mocked_cursor_returns_empty_list_when_calling_fetchall_more_than_once(
+    snowfake, query, csv_file
+):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    _ = cursor.fetchall()
+    results = cursor.fetchall()
+    assert len(results) == 0
+
+
+@pytest.mark.parametrize(
+    "num_rows_requested,expected_num_rows_returned",
+    [(1, [1, 1, 1, 1, 0]), (2, [2, 2, 0]), (3, [3, 1, 0])],
+)
+def test_mocked_cursor_returns_number_of_rows_requested_when_calling_fetchmany(
+    snowfake, query, csv_file, num_rows_requested, expected_num_rows_returned
+):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+
+    rows = cursor.fetchmany(num_rows_requested)
+    num_rows_returned = [len(rows)]
+    while num_rows_returned[-1] > 0:
+        rows = cursor.fetchmany(num_rows_requested)
+        num_rows_returned.append(len(rows))
+
+    assert num_rows_returned == expected_num_rows_returned
+
+
+def test_mocked_cursor_returns_single_tuple_when_calling_fetchone(snowfake, query, csv_file):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    result = cursor.fetchone()
+    assert isinstance(result, tuple)
+
+
+def test_mocked_cursor_raises_error_when_no_result_set_provided_for_query(
+    snowfake,  # pylint:disable=unused-argument
+):
+    query = "no result set"
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    with pytest.raises(
+        ValueError,
+        match=r"^No mocked query can be found for the query provided",
+    ):
+        cursor.execute(query)
+
+
+def test_mocked_cursor_returns_tuple_when_using_dict_cursor(snowfake, query, csv_file):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    result = cursor.fetchone()
+    assert isinstance(result, tuple)
+
+
+def test_mocked_cursor_returns_dictionary_when_using_dict_cursor(snowfake, query, csv_file):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor(cursor_class=DictCursor)
+
+    cursor.execute(query)
+    result = cursor.fetchone()
+    assert isinstance(result, dict)
+
+
+def test_mocked_cursor_can_be_iterated_over_to_get_rows(snowfake, query, csv_file):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    rows = []
+    for row in cursor:
+        rows.append(row)
+
+    assert len(rows) == 4
+
+
+def test_mocked_cursor_cannot_be_used_after_it_is_closed(snowfake, query, csv_file):
+    snowfake.require_all_registered_queries_to_be_executed = False
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.close()
+
+    with pytest.raises(DatabaseError, match="252006: Cursor is closed in execute."):
+        cursor.execute(query)
+
+
+def test_mocked_cursor_tracks_queries(snowfake, query, csv_file):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+
+    executed_queries = snowfake.queries_executed
+    assert len(executed_queries) == 1
+    assert executed_queries[0] == (query, None)
+
+
+def test_mocked_cursor_execute_uses_query_params_to_differentiate_registered_queries(
+    snowfake, query, query_with_param, csv_file, other_csv_file
+):
+    snowfake.require_all_registered_queries_to_be_executed = False
+
+    table_name = "people"
+    query_params = (table_name,)
+
+    snowfake.register_query_from_csv(query=query_with_param, params=query_params, path=csv_file)
+    snowfake.register_query_from_csv(query=query, params=("countries",), path=other_csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query_with_param, params=query_params)
+
+    executed_queries = snowfake.queries_executed
+    assert len(executed_queries) == 1
+    assert executed_queries[0] == (query_with_param, query_params)
+    assert cursor.fetchone() == (1, "Alice", 39)
+
+
+def test_mocked_cursor_single_query_param_can_be_passed_as_scalar(
+    snowfake, query_with_param, csv_file
+):
+    table_name = "people"
+    query_params = table_name
+
+    snowfake.register_query_from_csv(query=query_with_param, params=query_params, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query_with_param, params=query_params)
+
+    executed_queries = snowfake.queries_executed
+    assert len(executed_queries) == 1
+    assert executed_queries[0] == (query_with_param, query_params)
+    assert cursor.fetchone() == (1, "Alice", 39)
+
+
+def test_mocked_cursor_can_allow_non_registered_queries(snowfake):
+    snowfake.allow_non_registered_queries = True
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    non_registered_query = "CREATE TABLE some_table"
+    cursor.execute(non_registered_query)
+
+    result = cursor.fetchall()
+    assert result == []
+
+    executed_queries = snowfake.queries_executed
+    assert len(executed_queries) == 1
+    assert executed_queries[0] == (non_registered_query, None)
+
+
+def test_mocked_cursor_does_not_raise_assertion_error_if_all_have_been_executed(
+    snowfake, query, another_query, csv_file, other_csv_file
+):
+    snowfake.register_query_from_csv(query=query, path=other_csv_file)
+    snowfake.register_query_from_csv(query=another_query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    cursor.execute(another_query)
+
+    snowfake.assert_all_registered_queries_have_been_executed()
+
+
+def test_mocked_cursor_raises_assertion_error_if_not_all_have_been_executed(
+    snowfake, query, another_query, csv_file, other_csv_file
+):
+    snowfake.require_all_registered_queries_to_be_executed = False
+
+    snowfake.register_query_from_csv(query=query, path=other_csv_file)
+    snowfake.register_query_from_csv(query=another_query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+
+    with pytest.raises(AssertionError):
+        snowfake.assert_all_registered_queries_have_been_executed()
+
+
+def test_mocked_cursor_only_allows_each_query_to_be_executed_once_by_default(
+    snowfake, query, csv_file
+):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    with pytest.raises(ValueError, match="No mocked query can be found for the query provided!"):
+        cursor.execute(query)
+
+
+def test_mocked_cursor_can_be_configured_to_allow_same_query_multiple_times(
+    snowfake, query, csv_file
+):
+    snowfake.allow_query_to_be_executed_multiple_times = True
+
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    cursor.execute(query)
+
+
+def test_mocked_cursor_can_return_different_rows_for_same_query(snowfake, query):
+    snowfake.allow_query_to_be_executed_multiple_times = True
+
+    call_number = 0
+
+    def result_set_creator(mode: str):  # pylint: disable=unused-argument
+        nonlocal call_number
+        call_number += 1
+        return ((index, call_number) for index in range(5))
+
+    snowfake.register_query(query=query, result_set_creator=result_set_creator)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    first_batch = cursor.fetchall()
+    cursor.execute(query)
+    second_batch = cursor.fetchall()
+
+    assert first_batch != second_batch
