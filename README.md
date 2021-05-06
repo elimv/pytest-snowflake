@@ -21,6 +21,17 @@ in the "Data Engineering" folder.
 You can find instructions to access to LastPass here:
 https://sonder.help/en/Engineering/DEng/GettingStarted/Accounts
 
+Add the following to the `pyproject.toml` file:
+
+```toml
+[[tool.poetry.source]]
+name = "sonder"
+url = "https://nexus.infra.sndr.to/repository/sonder-python/simple"
+```
+
+Notice the name of the source repository, "sonder", must be the same as is included in the names of
+environment variables that need to be set (see above).
+
 The `pytest-snowflake` plugin can then be installed with:
 ```bash
 poetry add --dev pytest-snowflake
@@ -115,3 +126,23 @@ the `snowfake.queries_executed` property.
 
 Also, you can explicitly assert that all registered queries have been executed by
 using the `snowfake.assert_all_registered_queries_have_been_executed()` method.
+
+
+## Development
+A new version of the `pytest-snowflake` package is built and published automatically by CircleCI
+when a new git tag is pushed to github. The tag must have the format `<major>.<minor>.<patch>`.
+This tag format is specified in tag filters of workflows section of the `.circleci/config.yml` file.
+
+To create a push a tag:
+```bash
+git tag 0.1.0
+git push origin 0.1.0
+```
+
+To delete a tag locally and on github:
+_This may be helpful if CircleCI was unable to build and publish the package - don't do this if the
+package was already published!_
+```bash
+git tag --delete 0.1.0
+git push --delete origin 0.1.0
+```
