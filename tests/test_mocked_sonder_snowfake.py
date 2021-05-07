@@ -60,6 +60,27 @@ def other_csv_file(tmp_path, other_sample_csv_data):
     return str(csv_path)
 
 
+@pytest.fixture
+def csv_data_with_comment():
+    csv_string = textwrap.dedent(
+        """
+        # This is a comment
+        index,country,capital
+        1,Canada,Ottawa
+        2,France,Paris
+        #3,Germany,Berlin
+        """
+    )
+    return csv_string
+
+
+@pytest.fixture
+def csv_file_with_comment(tmp_path, csv_data_with_comment):
+    csv_path = tmp_path / "test-data-with-comment.csv"
+    csv_path.write_text(csv_data_with_comment)
+    return str(csv_path)
+
+
 def test_mocked_cursor_returns_data_read_from_csv_file_when_queried(snowfake, query, csv_file):
     snowfake.register_query_from_csv(query=query, path=csv_file)
 
@@ -134,7 +155,7 @@ def test_mocked_cursor_raises_error_when_no_result_set_provided_for_query(
         cursor.execute(query)
 
 
-def test_mocked_cursor_returns_tuple_when_using_dict_cursor(snowfake, query, csv_file):
+def test_mocked_cursor_returns_tuple_when_using_default_cursor(snowfake, query, csv_file):
     snowfake.register_query_from_csv(query=query, path=csv_file)
 
     connection = snowflake.connector.connect(user="user", password="password")
@@ -334,3 +355,17 @@ def test_mocked_cursor_can_return_different_rows_for_same_query(snowfake, query)
     second_batch = cursor.fetchall()
 
     assert first_batch != second_batch
+
+
+def test_cvs_reading_can_be_configured_with_additional_arguments(
+    snowfake, query, csv_file_with_comment
+):
+    snowfake.register_query_from_csv(query=query, path=csv_file_with_comment, comment="#")
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor(cursor_class=DictCursor)
+
+    cursor.execute(query)
+    results = cursor.fetchall()
+    assert len(results) == 2
+    assert results[0] == {"index": 1, "country": "Canada", "capital": "Ottawa"}

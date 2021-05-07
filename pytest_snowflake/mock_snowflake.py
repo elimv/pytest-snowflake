@@ -92,10 +92,10 @@ class MockSnowflake:
         self._query_result_set_creators[(query, params)] = result_set_creator
 
     def register_query_from_csv(
-        self, query: str, path: str, params: QueryParamsType = None
+        self, query: str, path: str, params: QueryParamsType = None, **csv_reader_params: Any
     ) -> None:
         def result_set_creator(output_mode: str = "tuple") -> Iterator[OutputType]:
-            df: pd.DataFrame = pd.read_csv(path)
+            df: pd.DataFrame = pd.read_csv(path, **csv_reader_params)
             result_set_iter = df.itertuples(index=False, name=None)
             if output_mode == "dict":
                 result_set_iter = (dict(zip(df.columns, tup)) for tup in result_set_iter)
