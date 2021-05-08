@@ -334,29 +334,6 @@ def test_mocked_cursor_can_be_configured_to_allow_same_query_multiple_times(
     cursor.execute(query)
 
 
-def test_mocked_cursor_can_return_different_rows_for_same_query(snowfake, query):
-    snowfake.allow_query_to_be_executed_multiple_times = True
-
-    call_number = 0
-
-    def result_set_creator(mode: str):  # pylint: disable=unused-argument
-        nonlocal call_number
-        call_number += 1
-        return ((index, call_number) for index in range(5))
-
-    snowfake.register_query(query=query, result_set_creator=result_set_creator)
-
-    connection = snowflake.connector.connect(user="user", password="password")
-    cursor = connection.cursor()
-
-    cursor.execute(query)
-    first_batch = cursor.fetchall()
-    cursor.execute(query)
-    second_batch = cursor.fetchall()
-
-    assert first_batch != second_batch
-
-
 def test_cvs_reading_can_be_configured_with_additional_arguments(
     snowfake, query, csv_file_with_comment
 ):
