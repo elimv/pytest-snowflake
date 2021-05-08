@@ -18,6 +18,20 @@ ScalarType = Union[str, int, float]
 QueryParamsType = Optional[
     Union[Tuple[ScalarType], List[ScalarType], Dict[str, ScalarType], ScalarType]
 ]
+NormalizedParamsType = Tuple[Union[Tuple[str, ScalarType], ScalarType], ...]
+
+
+def _convert_params_to_tuple(params: QueryParamsType) -> NormalizedParamsType:
+    converted: NormalizedParamsType
+    if isinstance(params, dict):
+        converted = tuple((key, value) for key, value in params.items())
+    elif params is None:
+        converted = tuple()
+    elif isinstance(params, (str, int, float)):
+        converted = (params,)
+    else:
+        converted = tuple(params)
+    return converted
 
 
 class _MockedCursor:
@@ -95,7 +109,7 @@ class MockSnowflake:
             "allow_query_to_be_executed_multiple_times": False,
         }
         self._query_result_set_row_generators: Dict[
-            Tuple[str, QueryParamsType], ResultSetRowGenerator
+            Tuple[str, NormalizedParamsType], ResultSetRowGenerator
         ] = {}
         self._queries_executed: List[Tuple[str, QueryParamsType]] = []
 
@@ -105,7 +119,9 @@ class MockSnowflake:
         result_set_row_generator: ResultSetRowGenerator,
         params: QueryParamsType = None,
     ) -> None:
-        self._query_result_set_row_generators[(query, params)] = result_set_row_generator
+        params_as_tuple = _convert_params_to_tuple(params)
+        key = (query, params_as_tuple)
+        self._query_result_set_row_generators[key] = result_set_row_generator
 
     def register_query_from_csv(
         self, query: str, path: str, params: QueryParamsType = None, **csv_reader_params: Any
@@ -125,7 +141,8 @@ class MockSnowflake:
         return mocked_cursor
 
     def get(self, query: str, params: QueryParamsType = None) -> ResultSetRowGenerator:
-        key = (query, params)
+        params_as_tuple = _convert_params_to_tuple(params)
+        key = (query, params_as_tuple)
         try:
             result_set_row_generator = self._query_result_set_row_generators[key]
 
@@ -180,10 +197,14 @@ class MockSnowflake:
         self._configurations["require_all_registered_queries_to_be_executed"] = value
 
     def assert_all_registered_queries_have_been_executed(self):
-        all_queries = set(self._query_result_set_row_generators.keys())
-        executed_queries = set(self._queries_executed)
+        all_query_keys = set(self._query_result_set_row_generators.keys())
 
-        unexecuted_queries = all_queries - executed_queries
+        executed_query_keys = set()
+        for query, params in self._queries_executed:
+            params_as_tuple = _convert_params_to_tuple(params)
+            executed_query_keys.add((query, params_as_tuple))
+
+        unexecuted_queries = all_query_keys - executed_query_keys
         assert not unexecuted_queries
 
 

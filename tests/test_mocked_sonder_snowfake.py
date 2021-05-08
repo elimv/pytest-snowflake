@@ -346,3 +346,16 @@ def test_cvs_reading_can_be_configured_with_additional_arguments(
     results = cursor.fetchall()
     assert len(results) == 2
     assert results[0] == {"index": 1, "country": "Canada", "capital": "Ottawa"}
+
+
+@pytest.mark.parametrize(
+    "params", [("north east",), {"region": "north east"}, "north east", None, 10, 10.5]
+)
+def test_mocked_cursor_execute_selects_query_based_on_params(snowfake, query, csv_file, params):
+    snowfake.register_query_from_csv(query=query, path=csv_file, params=params)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query, params)
+    assert (query, params) in snowfake.queries_executed
