@@ -1,3 +1,4 @@
+import pandas as pd
 import pytest
 import snowflake
 import textwrap
@@ -359,3 +360,14 @@ def test_mocked_cursor_execute_selects_query_based_on_params(snowfake, query, cs
 
     cursor.execute(query, params)
     assert (query, params) in snowfake.queries_executed
+
+
+def test_snowfake_properly_mocks_pandas_read_query_function(snowfake, query, csv_file):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+
+    df = pd.read_sql_query(query, connection)
+
+    expected_dataframe = pd.read_csv(csv_file)
+    pd.testing.assert_frame_equal(df, expected_dataframe)

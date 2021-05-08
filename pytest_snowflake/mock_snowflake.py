@@ -83,6 +83,25 @@ class _MockedCursor:
             raise ValueError("No results set available! Did you forget to call `execute`?")
         return self._current_row_iterator
 
+    @property
+    def description(self):
+        """This is a partial description.
+        Normally the description would be a list of tuples where each tuple contains:
+        - name
+        - type_code
+        - display_size
+        - internal_size
+        - precision
+        - scale
+        - null_ok
+
+        For now we include only the name.
+        """
+        description = [
+            (column_name,) for column_name in self._current_results_set_row_generator.column_names
+        ]
+        return description
+
     def close(self):
         self._is_closed = True
 
