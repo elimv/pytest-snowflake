@@ -332,7 +332,12 @@ def test_mocked_cursor_can_be_configured_to_allow_same_query_multiple_times(
     cursor = connection.cursor()
 
     cursor.execute(query)
+    first = cursor.fetchall()
+
     cursor.execute(query)
+    second = cursor.fetchall()
+
+    assert first == second
 
 
 def test_cvs_reading_can_be_configured_with_additional_arguments(

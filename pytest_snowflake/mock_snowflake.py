@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import pandas as pd
 import pytest
 from snowflake.connector import DatabaseError, DictCursor
@@ -163,7 +164,7 @@ class MockSnowflake:
         params_as_tuple = _convert_params_to_tuple(params)
         key = (query, params_as_tuple)
         try:
-            result_set_row_generator = self._query_result_set_row_generators[key]
+            result_set_row_generator = copy.deepcopy(self._query_result_set_row_generators[key])
 
             if not self._configurations["allow_query_to_be_executed_multiple_times"]:
                 del self._query_result_set_row_generators[key]
