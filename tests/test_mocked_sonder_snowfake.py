@@ -82,6 +82,25 @@ def csv_file_with_comment(tmp_path, csv_data_with_comment):
     return str(csv_path)
 
 
+@pytest.fixture
+def csv_data_with_date():
+    csv_string = textwrap.dedent(
+        """
+        index,name,birth
+        1,Simon,1990-01-07
+        2,Carl,2002-04-08
+        """
+    )
+    return csv_string
+
+
+@pytest.fixture
+def csv_file_with_date(tmp_path, csv_data_with_date):
+    csv_path = tmp_path / "test-data-with-date.csv"
+    csv_path.write_text(csv_data_with_date)
+    return str(csv_path)
+
+
 def test_mocked_cursor_returns_data_read_from_csv_file_when_queried(snowfake, query, csv_file):
     snowfake.register_query_from_csv(query=query, path=csv_file)
 
@@ -375,4 +394,20 @@ def test_snowfake_properly_mocks_pandas_read_query_function(snowfake, query, csv
     df = pd.read_sql_query(query, connection)
 
     expected_dataframe = pd.read_csv(csv_file)
+    pd.testing.assert_frame_equal(df, expected_dataframe)
+
+
+def test_data_wth_dates_do_not_cause_pickling_errors(snowfake, query, csv_file_with_date):
+    datetime_columns = ["birth"]
+    snowfake.register_query_from_csv(
+        query=query,
+        path=csv_file_with_date,
+        parse_dates=datetime_columns,
+    )
+
+    connection = snowflake.connector.connect(user="user", password="password")
+
+    df = pd.read_sql_query(query, connection)
+
+    expected_dataframe = pd.read_csv(csv_file_with_date, parse_dates=datetime_columns)
     pd.testing.assert_frame_equal(df, expected_dataframe)

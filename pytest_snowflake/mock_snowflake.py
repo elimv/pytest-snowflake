@@ -6,7 +6,7 @@ import pytest
 from snowflake.connector import DatabaseError, DictCursor
 from snowflake.connector.cursor import SnowflakeCursor
 from snowflake.connector.errorcode import ER_CURSOR_IS_CLOSED
-from typing import Any, Callable, Dict, Generator, Iterable, Iterator, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Generator, Iterator, List, Optional, Tuple, Union
 
 CURSOR_TYPE_TO_OUTPUT_MODE = {
     DictCursor: "dict",
@@ -108,16 +108,16 @@ class _MockedCursor:
 
 
 class ResultSetRowGenerator:
-    def __init__(self, column_names: List[str], data: Iterable[Tuple[Any, ...]]):
+    def __init__(self, column_names: List[str], data: pd.DataFrame):
         self.column_names = column_names
         self._data = data
 
     def __iter__(self):
-        return iter(self._data)
+        return self._data.itertuples(index=False, name=None)
 
 
 def _empty_result_set_row_generator() -> ResultSetRowGenerator:
-    result_set_row_generator = ResultSetRowGenerator([], [])
+    result_set_row_generator = ResultSetRowGenerator([], pd.DataFrame())
     return result_set_row_generator
 
 
@@ -147,9 +147,7 @@ class MockSnowflake:
         self, query: str, path: str, params: QueryParamsType = None, **csv_reader_params: Any
     ) -> None:
         df = pd.read_csv(path, **csv_reader_params)
-        result_set_row_generator = ResultSetRowGenerator(
-            column_names=df.columns.tolist(), data=df.itertuples(index=False, name=None)
-        )
+        result_set_row_generator = ResultSetRowGenerator(column_names=df.columns.tolist(), data=df)
 
         self._register_query(
             query, result_set_row_generator=result_set_row_generator, params=params
