@@ -147,8 +147,14 @@ class MockSnowflake:
         self, query: str, path: str, params: QueryParamsType = None, **csv_reader_params: Any
     ) -> None:
         df = pd.read_csv(path, **csv_reader_params)
-        result_set_row_generator = ResultSetRowGenerator(column_names=df.columns.tolist(), data=df)
+        self.register_query_from_dataframe(query, df, params)
 
+    def register_query_from_dataframe(
+        self, query: str, dataframe: pd.DataFrame, params: QueryParamsType = None
+    ) -> None:
+        result_set_row_generator = ResultSetRowGenerator(
+            column_names=dataframe.columns.tolist(), data=dataframe
+        )
         self._register_query(
             query, result_set_row_generator=result_set_row_generator, params=params
         )

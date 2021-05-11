@@ -1,3 +1,4 @@
+import io
 import pandas as pd
 import pytest
 import snowflake
@@ -99,6 +100,22 @@ def csv_file_with_date(tmp_path, csv_data_with_date):
     csv_path = tmp_path / "test-data-with-date.csv"
     csv_path.write_text(csv_data_with_date)
     return str(csv_path)
+
+
+def test_mocked_cursor_returns_data_from_dataframe_file_when_queried(
+    snowfake, query, sample_csv_data
+):
+    buffer = io.StringIO(sample_csv_data)
+    df = pd.read_csv(buffer)
+
+    snowfake.register_query_from_dataframe(query=query, dataframe=df)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    results = cursor.fetchall()
+    assert len(results) == 4
 
 
 def test_mocked_cursor_returns_data_read_from_csv_file_when_queried(snowfake, query, csv_file):
