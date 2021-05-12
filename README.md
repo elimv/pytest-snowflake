@@ -38,37 +38,124 @@ poetry add --dev pytest-snowflake
 ```
 Note: This will install the plugin as a development-only dependency.
 
-## Using pytest-snowflake
+## Using the `pytest-snowflake` plugin
 The `pytest-snowflake` plugin defines a `pytest` fixture called `snowfake` (note that
 there is no "L"). The `snowfake` fixture will prevent connections from being made to
-Snowflake. Further `snowfake` allows the developer to register queries that will be
+Snowflake. In addition, `snowfake` allows the developer to register queries that will be
 executed by the code under test. The fixture will return pre-defined data when the 
-query is executed:
+query is executed.
 
+### Features
+* Prevent tests from connecting to Snowflake
+* Provide "canned" responses to specific queries
+* Check what queries were executed and with what params
+* Fail if any unexpected queries, or queries with unexpected params, are executed (configurable)
+* After the test runs ensure that all registered queries were executed (configurable)
+
+### Basic usage
+1. Include the `snowfake` fixture as an argument to your `pytest`
+2. Configure the `snowfake` fixture (if necessary - see below)
+3. Register queries along with the data to be returned
+4. Run the code you wish to test
+5. `assert` that your code did what was expected
+6. `assert` that the expected queries were executed
+
+### Documentation
+#### Registering Queries
+There are 2 `snowfake` methods to register queries:
+* `snowfake.register_query_from_csv` - provide the SQL query, query params, and path to a CSV file
+  * Additional parameters are passed on to `pands.read_csv` to control how the CSV file is parsed
+* `snowfake.register_query_from_dataframe` - provide the SQL query, query params, and the dataframe
+  * This case is helpful when you want to combine data from multiple CSV files, modify the data in a CSV,
+  read data from another file format, generate data programmatically, etc.
+
+#### Inspection and Assertion
+In addition to your usual test assertions to verify the code being tested produced the expected
+results, etc, you can make assertions about what queries were executed (along with their query 
+params) by accessing the `snowfake.queries_executed`property. 
+
+Also, if you want to confirm that all registered queries were executed with the expected params 
+you can use the `snowfake.assert_all_registered_queries_have_been_executed` method.
+
+#### Default Behaviour
+The default behaviour of the `snowfake` fixture is:
+* Allow each registered query/param combination to be executed only once
+* Require all registered query/param combinations be executed
+* Raise an error if any non-expected query/param combination is executed
+
+All of these behaviours can be turned off/on by setting properties of the `snowfake`
+fixture (see details below).
+
+### Example
+In `do_stuff.py`:
 ```python
-def test_mocked_snowflake_query(snowfake):
-    snowfake.register_query_from_csv(
-        query="SELECT * FROM cities", 
-        path=path_to_csv_file_of_city_data
-    )
+import snowflake
+from snowflake.connector.cursor import DictCursor
 
-    # Run code to be tested 
-    # (normally the following lines would be imported from another file)
-    
-    # Connection to Snowflake is attempted and mocked
+def do_one_thing():
     connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor(cursor_class=DictCursor)
     
-    # The fixture will return a `MockedCursor` object
-    cursor = connection.cursor()
-    cursor.execute("SELECT * FROM cities")
+    cursor.execute("SELECT name, country FROM cities")
     
-    # The MockedCursor object will return data from the CSV file
     rows = cursor.fetchall()
-    
-    # Make assertions about behaviour of tested code given data from CSV file
-    assert len(rows) == expected_number_or_rows
-    assert (expected_query, expected_query_params) in snowfake.queries_executed
-    # other relevant assertions
+
+    output = []
+    for row in rows:
+        if len(row["name"]) > 5:
+            output.append(row["name"])
+
+    return output
+```
+
+In `test_do_stuff.py`:
+```python
+from textwrap import dedent
+
+from do_stuff import do_one_thing
+
+
+def test_do_one_thing(snowfake, tmp_path):
+    csv_file = tmp_path / "cities.csv"
+    csv_file.write_text(dedent("""
+    name,country
+    nyc,usa
+    montreal,canada
+    toronto,canada
+    rome,italy
+    """))
+    snowfake.register_query_from_csv(query="SELECT name FROM cities", path=str(csv_file))
+    output = do_one_thing()
+    assert output == ["montreal", "toronto"]
+
+
+def test_do_one_thing_with_data_that_will_be_completely_filtered_out(snowfake, tmp_path):
+    csv_file = tmp_path / "cities.csv"
+    csv_file.write_text(dedent("""
+    name,country
+    nyc,usa
+    rome,italy
+    """))
+    snowfake.register_query_from_csv(query="SELECT name FROM cities", path=str(csv_file))
+    output = do_one_thing()
+    assert output == []
+```
+
+Refactoring `do_stuff.py` to use a helper library to connect to Snowflake and manage the cursor:
+```python
+from dengbase.sonder_snowflake import SonderSnowflake
+
+
+def do_one_thing():
+    sonder_snowflake = SonderSnowflake()
+    rows = sonder_snowflake.ret_query("SELECT name FROM cities")
+
+    output = []
+    for row in rows:
+        if len(row["name"]) > 5:
+            output.append(row["name"])
+
+    return output
 ```
 
 ### Configurations

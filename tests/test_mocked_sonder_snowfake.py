@@ -1,3 +1,5 @@
+import io
+import pandas as pd
 import pytest
 import snowflake
 import textwrap
@@ -58,6 +60,62 @@ def other_csv_file(tmp_path, other_sample_csv_data):
     csv_path = tmp_path / "other-test-data.csv"
     csv_path.write_text(other_sample_csv_data)
     return str(csv_path)
+
+
+@pytest.fixture
+def csv_data_with_comment():
+    csv_string = textwrap.dedent(
+        """
+        # This is a comment
+        index,country,capital
+        1,Canada,Ottawa
+        2,France,Paris
+        #3,Germany,Berlin
+        """
+    )
+    return csv_string
+
+
+@pytest.fixture
+def csv_file_with_comment(tmp_path, csv_data_with_comment):
+    csv_path = tmp_path / "test-data-with-comment.csv"
+    csv_path.write_text(csv_data_with_comment)
+    return str(csv_path)
+
+
+@pytest.fixture
+def csv_data_with_date():
+    csv_string = textwrap.dedent(
+        """
+        index,name,birth
+        1,Simon,1990-01-07
+        2,Carl,2002-04-08
+        """
+    )
+    return csv_string
+
+
+@pytest.fixture
+def csv_file_with_date(tmp_path, csv_data_with_date):
+    csv_path = tmp_path / "test-data-with-date.csv"
+    csv_path.write_text(csv_data_with_date)
+    return str(csv_path)
+
+
+def test_mocked_cursor_returns_data_from_dataframe_file_when_queried(
+    snowfake, query, sample_csv_data
+):
+    buffer = io.StringIO(sample_csv_data)
+    df = pd.read_csv(buffer)
+
+    snowfake.register_query_from_dataframe(query=query, dataframe=df)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    results = cursor.fetchall()
+    assert len(results) == 4
 
 
 def test_mocked_cursor_returns_data_read_from_csv_file_when_queried(snowfake, query, csv_file):
@@ -134,7 +192,7 @@ def test_mocked_cursor_raises_error_when_no_result_set_provided_for_query(
         cursor.execute(query)
 
 
-def test_mocked_cursor_returns_tuple_when_using_dict_cursor(snowfake, query, csv_file):
+def test_mocked_cursor_returns_tuple_when_using_default_cursor(snowfake, query, csv_file):
     snowfake.register_query_from_csv(query=query, path=csv_file)
 
     connection = snowflake.connector.connect(user="user", password="password")
@@ -310,27 +368,63 @@ def test_mocked_cursor_can_be_configured_to_allow_same_query_multiple_times(
     cursor = connection.cursor()
 
     cursor.execute(query)
+    first = cursor.fetchall()
+
     cursor.execute(query)
+    second = cursor.fetchall()
+
+    assert first == second
 
 
-def test_mocked_cursor_can_return_different_rows_for_same_query(snowfake, query):
-    snowfake.allow_query_to_be_executed_multiple_times = True
+def test_cvs_reading_can_be_configured_with_additional_arguments(
+    snowfake, query, csv_file_with_comment
+):
+    snowfake.register_query_from_csv(query=query, path=csv_file_with_comment, comment="#")
 
-    call_number = 0
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor(cursor_class=DictCursor)
 
-    def result_set_creator(mode: str):  # pylint: disable=unused-argument
-        nonlocal call_number
-        call_number += 1
-        return ((index, call_number) for index in range(5))
+    cursor.execute(query)
+    results = cursor.fetchall()
+    assert len(results) == 2
+    assert results[0] == {"index": 1, "country": "Canada", "capital": "Ottawa"}
 
-    snowfake.register_query(query=query, result_set_creator=result_set_creator)
+
+@pytest.mark.parametrize(
+    "params", [("north east",), {"region": "north east"}, "north east", None, 10, 10.5]
+)
+def test_mocked_cursor_execute_selects_query_based_on_params(snowfake, query, csv_file, params):
+    snowfake.register_query_from_csv(query=query, path=csv_file, params=params)
 
     connection = snowflake.connector.connect(user="user", password="password")
     cursor = connection.cursor()
 
-    cursor.execute(query)
-    first_batch = cursor.fetchall()
-    cursor.execute(query)
-    second_batch = cursor.fetchall()
+    cursor.execute(query, params)
+    assert (query, params) in snowfake.queries_executed
 
-    assert first_batch != second_batch
+
+def test_snowfake_properly_mocks_pandas_read_query_function(snowfake, query, csv_file):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+
+    df = pd.read_sql_query(query, connection)
+
+    expected_dataframe = pd.read_csv(csv_file)
+    pd.testing.assert_frame_equal(df, expected_dataframe)
+
+
+def test_data_wth_dates_do_not_cause_pickling_errors(snowfake, query, csv_file_with_date):
+    datetime_columns = ["birth"]
+    snowfake.register_query_from_csv(
+        query=query,
+        path=csv_file_with_date,
+        parse_dates=datetime_columns,
+    )
+
+    connection = snowflake.connector.connect(user="user", password="password")
+
+    df = pd.read_sql_query(query, connection)
+
+    expected_dataframe = pd.read_csv(csv_file_with_date, parse_dates=datetime_columns)
+    pd.testing.assert_frame_equal(df, expected_dataframe)
