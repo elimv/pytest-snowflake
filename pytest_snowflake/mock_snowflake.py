@@ -80,9 +80,10 @@ class _MockedCursor:
         return results
 
     def __iter__(self) -> Iterator[OutputType]:
-        if self._current_row_iterator is None:
-            raise ValueError("No results set available! Did you forget to call `execute`?")
-        return self._current_row_iterator
+        return self
+
+    def __next__(self) -> OutputType:
+        return self.fetchone()
 
     @property
     def description(self):
