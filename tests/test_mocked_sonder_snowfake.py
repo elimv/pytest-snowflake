@@ -428,3 +428,16 @@ def test_data_wth_dates_do_not_cause_pickling_errors(snowfake, query, csv_file_w
 
     expected_dataframe = pd.read_csv(csv_file_with_date, parse_dates=datetime_columns)
     pd.testing.assert_frame_equal(df, expected_dataframe)
+
+
+def test_iterate_over_cursor_returns_dictionaries_when_output_mode_is_dict(
+    snowfake, query, csv_file
+):
+    snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor(cursor_class=snowflake.connector.DictCursor)
+
+    cursor.execute(query)
+    for row in cursor:
+        assert isinstance(row, dict)
