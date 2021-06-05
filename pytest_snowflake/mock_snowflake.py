@@ -107,6 +107,9 @@ class _MockedCursor:
     def close(self):
         self._is_closed = True
 
+    def is_closed(self) -> bool:
+        return self._is_closed
+
 
 class ResultSetRowGenerator:
     def __init__(self, column_names: List[str], data: pd.DataFrame):
