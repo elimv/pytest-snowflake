@@ -4,6 +4,7 @@ import pytest
 import snowflake
 import textwrap
 from snowflake.connector import DatabaseError, DictCursor
+from snowflake.connector.cursor import SnowflakeCursor
 
 
 @pytest.fixture
@@ -441,3 +442,18 @@ def test_iterate_over_cursor_returns_dictionaries_when_output_mode_is_dict(
     cursor.execute(query)
     for row in cursor:
         assert isinstance(row, dict)
+
+
+@pytest.mark.parametrize(
+    "params", [{}, {"cursor_class": SnowflakeCursor}, {"cursor_class": DictCursor}]
+)
+def test_mocked_cursor_is_closed_property_is_false_after_cursor_close_method_is_called(
+    snowfake, params
+):
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor(**params)
+
+    assert not cursor.is_closed()
+
+    cursor.close()
+    assert cursor.is_closed()
