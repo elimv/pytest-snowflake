@@ -55,7 +55,9 @@ class _MockedCursor:
 
     def fetchone(self) -> OutputType:
         if self._current_row_iterator is None or self._current_results_set_row_generator is None:
-            raise ValueError("No results set available! Did you forget to call `execute`?")
+            # We raise a TypeError here with this message to match the behaviour of the
+            # Snowflake connector object...
+            raise TypeError("'NoneType' object is not an iterator")
         row = next(self._current_row_iterator)
         if self._output_mode == "dict":
             row = dict(zip(self._current_results_set_row_generator.column_names, row))
@@ -86,8 +88,12 @@ class _MockedCursor:
         return self.fetchone()
 
     @property
-    def description(self):
-        """This is a partial description.
+    def description(self) -> Optional[List[Tuple[Any, ...]]]:
+        """Return description of the active cursor.
+
+        If a cursor_description was provided when registering the query then use it, otherwise
+        construct a partial description containing only the column name.
+
         Normally the description would be a list of tuples where each tuple contains:
         - name
         - type_code
@@ -96,15 +102,19 @@ class _MockedCursor:
         - precision
         - scale
         - null_ok
-
-        For now we include only the name.
         """
-        description = [
-            (column_name,) for column_name in self._current_results_set_row_generator.column_names
-        ]
+        if self._current_results_set_row_generator is None:
+            return None
+        if self._current_results_set_row_generator.cursor_description is None:
+            description: List[Tuple[Any, ...]] = [
+                (column_name,)
+                for column_name in self._current_results_set_row_generator.column_names
+            ]
+        else:
+            description = copy.deepcopy(self._current_results_set_row_generator.cursor_description)
         return description
 
-    def close(self):
+    def close(self) -> None:
         self._is_closed = True
 
     def is_closed(self) -> bool:
@@ -112,12 +122,18 @@ class _MockedCursor:
 
 
 class ResultSetRowGenerator:
-    def __init__(self, column_names: List[str], data: pd.DataFrame):
+    def __init__(
+        self,
+        column_names: List[str],
+        query_results: pd.DataFrame,
+        cursor_description: Optional[List[Tuple]] = None,
+    ):
         self.column_names = column_names
-        self._data = data
+        self.cursor_description = cursor_description
+        self._query_results = query_results
 
-    def __iter__(self):
-        return self._data.itertuples(index=False, name=None)
+    def __iter__(self) -> Iterator[Tuple[Any, Any]]:
+        return self._query_results.itertuples(index=False, name=None)
 
 
 def _empty_result_set_row_generator() -> ResultSetRowGenerator:
@@ -148,19 +164,34 @@ class MockSnowflake:
         self._query_result_set_row_generators[key] = result_set_row_generator
 
     def register_query_from_csv(
-        self, query: str, path: str, params: QueryParamsType = None, **csv_reader_params: Any
+        self,
+        query: str,
+        path: str,
+        params: QueryParamsType = None,
+        *,
+        cursor_description: Optional[List[Tuple]] = None,
+        **csv_reader_params: Any,
     ) -> None:
         df = pd.read_csv(path, **csv_reader_params)
-        self.register_query_from_dataframe(query, df, params)
+        self.register_query_from_dataframe(query, df, params, cursor_description=cursor_description)
 
     def register_query_from_dataframe(
-        self, query: str, dataframe: pd.DataFrame, params: QueryParamsType = None
+        self,
+        query: str,
+        dataframe: pd.DataFrame,
+        params: QueryParamsType = None,
+        *,
+        cursor_description: Optional[List[Tuple]] = None,
     ) -> None:
         result_set_row_generator = ResultSetRowGenerator(
-            column_names=dataframe.columns.tolist(), data=dataframe
+            column_names=dataframe.columns.tolist(),
+            query_results=dataframe,
+            cursor_description=cursor_description,
         )
         self._register_query(
-            query, result_set_row_generator=result_set_row_generator, params=params
+            query,
+            result_set_row_generator=result_set_row_generator,
+            params=params,
         )
 
     def create_cursor(self, cursor_class=SnowflakeCursor) -> _MockedCursor:
@@ -200,9 +231,13 @@ class MockSnowflake:
 
     @allow_query_to_be_executed_multiple_times.setter
     def allow_query_to_be_executed_multiple_times(self, value: bool) -> None:
+        self._validate_configuration(value)
+        self._configurations["allow_query_to_be_executed_multiple_times"] = value
+
+    @staticmethod
+    def _validate_configuration(value):
         if not isinstance(value, bool):
             raise ValueError(f"Configuration value must be a bool! (Got: {type(value)})")
-        self._configurations["allow_query_to_be_executed_multiple_times"] = value
 
     @property
     def allow_non_registered_queries(self) -> bool:
@@ -210,8 +245,7 @@ class MockSnowflake:
 
     @allow_non_registered_queries.setter
     def allow_non_registered_queries(self, value: bool) -> None:
-        if not isinstance(value, bool):
-            raise ValueError(f"Configuration value must be a bool! (Got: {type(value)})")
+        self._validate_configuration(value)
         self._configurations["allow_non_registered_queries"] = value
 
     @property
@@ -220,11 +254,10 @@ class MockSnowflake:
 
     @require_all_registered_queries_to_be_executed.setter
     def require_all_registered_queries_to_be_executed(self, value: bool) -> None:
-        if not isinstance(value, bool):
-            raise ValueError(f"Configuration value must be a bool! (Got: {type(value)})")
+        self._validate_configuration(value)
         self._configurations["require_all_registered_queries_to_be_executed"] = value
 
-    def assert_all_registered_queries_have_been_executed(self):
+    def assert_all_registered_queries_have_been_executed(self) -> None:
         all_query_keys = set(self._query_result_set_row_generators.keys())
 
         executed_query_keys = set()
