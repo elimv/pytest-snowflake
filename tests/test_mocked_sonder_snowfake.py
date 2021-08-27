@@ -497,3 +497,44 @@ def test_mocked_cursor_returns_description_provided_to_register_query(
 
     cursor.execute(query)
     assert cursor.description == sample_data_cursor_description
+
+
+def test_cursor_description_is_none_if_no_query_executed_yet(snowfake):
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+    assert cursor.description is None
+
+
+@pytest.mark.parametrize(
+    "configuration_name",
+    [
+        "allow_query_to_be_executed_multiple_times",
+        "allow_non_registered_queries",
+        "require_all_registered_queries_to_be_executed",
+    ],
+)
+def test_snowflake_configurations_raise_error_if_not_set_to_boolean(snowfake, configuration_name):
+    with pytest.raises(ValueError, match=r"^Configuration value must be a bool!"):
+        setattr(snowfake, configuration_name, 1)
+
+
+@pytest.mark.parametrize(
+    "configuration_name",
+    [
+        "allow_query_to_be_executed_multiple_times",
+        "allow_non_registered_queries",
+        "require_all_registered_queries_to_be_executed",
+    ],
+)
+def test_snowflake_configuration_values_can_be_accessed_via_properties(
+    snowfake, configuration_name
+):
+    value = getattr(snowfake, configuration_name)
+    assert isinstance(value, bool)
+
+
+def test_fetching_results_before_executing_query_results_in_an_error(snowfake):
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+    with pytest.raises(TypeError, match=r"^'NoneType' object is not an iterator"):
+        assert cursor.fetchone()

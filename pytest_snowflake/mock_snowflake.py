@@ -55,7 +55,9 @@ class _MockedCursor:
 
     def fetchone(self) -> OutputType:
         if self._current_row_iterator is None or self._current_results_set_row_generator is None:
-            raise ValueError("No results set available! Did you forget to call `execute`?")
+            # We raise a TypeError here with this message to match the behaviour of the
+            # Snowflake connector object...
+            raise TypeError("'NoneType' object is not an iterator")
         row = next(self._current_row_iterator)
         if self._output_mode == "dict":
             row = dict(zip(self._current_results_set_row_generator.column_names, row))
@@ -86,7 +88,7 @@ class _MockedCursor:
         return self.fetchone()
 
     @property
-    def description(self) -> List[Tuple[Any, ...]]:
+    def description(self) -> Optional[List[Tuple[Any, ...]]]:
         """Return description of the active cursor.
 
         If a cursor_description was provided when registering the query then use it, otherwise
@@ -102,7 +104,7 @@ class _MockedCursor:
         - null_ok
         """
         if self._current_results_set_row_generator is None:
-            raise ValueError("Cannot get cursor description before executing a query!")
+            return None
         if self._current_results_set_row_generator.cursor_description is None:
             description: List[Tuple[Any, ...]] = [
                 (column_name,)
@@ -229,9 +231,13 @@ class MockSnowflake:
 
     @allow_query_to_be_executed_multiple_times.setter
     def allow_query_to_be_executed_multiple_times(self, value: bool) -> None:
+        self._validate_configuration(value)
+        self._configurations["allow_query_to_be_executed_multiple_times"] = value
+
+    @staticmethod
+    def _validate_configuration(value):
         if not isinstance(value, bool):
             raise ValueError(f"Configuration value must be a bool! (Got: {type(value)})")
-        self._configurations["allow_query_to_be_executed_multiple_times"] = value
 
     @property
     def allow_non_registered_queries(self) -> bool:
@@ -239,8 +245,7 @@ class MockSnowflake:
 
     @allow_non_registered_queries.setter
     def allow_non_registered_queries(self, value: bool) -> None:
-        if not isinstance(value, bool):
-            raise ValueError(f"Configuration value must be a bool! (Got: {type(value)})")
+        self._validate_configuration(value)
         self._configurations["allow_non_registered_queries"] = value
 
     @property
@@ -249,8 +254,7 @@ class MockSnowflake:
 
     @require_all_registered_queries_to_be_executed.setter
     def require_all_registered_queries_to_be_executed(self, value: bool) -> None:
-        if not isinstance(value, bool):
-            raise ValueError(f"Configuration value must be a bool! (Got: {type(value)})")
+        self._validate_configuration(value)
         self._configurations["require_all_registered_queries_to_be_executed"] = value
 
     def assert_all_registered_queries_have_been_executed(self) -> None:
