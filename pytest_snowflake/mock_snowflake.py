@@ -166,6 +166,7 @@ class MockSnowflake:
         query: str,
         path: str,
         params: QueryParamsType = None,
+        *,
         cursor_description: Optional[List[Tuple]] = None,
         **csv_reader_params: Any,
     ) -> None:
@@ -177,6 +178,7 @@ class MockSnowflake:
         query: str,
         dataframe: pd.DataFrame,
         params: QueryParamsType = None,
+        *,
         cursor_description: Optional[List[Tuple]] = None,
     ) -> None:
         result_set_row_generator = ResultSetRowGenerator(
