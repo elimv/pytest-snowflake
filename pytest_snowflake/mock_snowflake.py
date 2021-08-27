@@ -86,7 +86,7 @@ class _MockedCursor:
         return self.fetchone()
 
     @property
-    def description(self):
+    def description(self) -> List[Tuple[Any, ...]]:
         """Return description of the active cursor.
 
         If a cursor_description was provided when registering the query then use it, otherwise
@@ -101,8 +101,10 @@ class _MockedCursor:
         - scale
         - null_ok
         """
+        if self._current_results_set_row_generator is None:
+            raise ValueError("Cannot get cursor description before executing a query!")
         if self._current_results_set_row_generator.cursor_description is None:
-            description = [
+            description: List[Tuple[Any, ...]] = [
                 (column_name,)
                 for column_name in self._current_results_set_row_generator.column_names
             ]
@@ -110,7 +112,7 @@ class _MockedCursor:
             description = copy.deepcopy(self._current_results_set_row_generator.cursor_description)
         return description
 
-    def close(self):
+    def close(self) -> None:
         self._is_closed = True
 
     def is_closed(self) -> bool:
@@ -121,15 +123,15 @@ class ResultSetRowGenerator:
     def __init__(
         self,
         column_names: List[str],
-        data: pd.DataFrame,
-        cursor_description: Optional[Tuple] = None,
+        query_results: pd.DataFrame,
+        cursor_description: Optional[List[Tuple]] = None,
     ):
         self.column_names = column_names
         self.cursor_description = cursor_description
-        self._data = data
+        self._query_results = query_results
 
-    def __iter__(self):
-        return self._data.itertuples(index=False, name=None)
+    def __iter__(self) -> Iterator[Tuple[Any, Any]]:
+        return self._query_results.itertuples(index=False, name=None)
 
 
 def _empty_result_set_row_generator() -> ResultSetRowGenerator:
@@ -154,7 +156,6 @@ class MockSnowflake:
         query: str,
         result_set_row_generator: ResultSetRowGenerator,
         params: QueryParamsType = None,
-        cursor_description: Optional[Tuple] = None,
     ) -> None:
         params_as_tuple = _convert_params_to_tuple(params)
         key = (query, params_as_tuple)
@@ -165,7 +166,7 @@ class MockSnowflake:
         query: str,
         path: str,
         params: QueryParamsType = None,
-        cursor_description: Optional[Tuple] = None,
+        cursor_description: Optional[List[Tuple]] = None,
         **csv_reader_params: Any,
     ) -> None:
         df = pd.read_csv(path, **csv_reader_params)
@@ -176,11 +177,11 @@ class MockSnowflake:
         query: str,
         dataframe: pd.DataFrame,
         params: QueryParamsType = None,
-        cursor_description: Optional[Tuple] = None,
+        cursor_description: Optional[List[Tuple]] = None,
     ) -> None:
         result_set_row_generator = ResultSetRowGenerator(
             column_names=dataframe.columns.tolist(),
-            data=dataframe,
+            query_results=dataframe,
             cursor_description=cursor_description,
         )
         self._register_query(
@@ -250,7 +251,7 @@ class MockSnowflake:
             raise ValueError(f"Configuration value must be a bool! (Got: {type(value)})")
         self._configurations["require_all_registered_queries_to_be_executed"] = value
 
-    def assert_all_registered_queries_have_been_executed(self):
+    def assert_all_registered_queries_have_been_executed(self) -> None:
         all_query_keys = set(self._query_result_set_row_generators.keys())
 
         executed_query_keys = set()
