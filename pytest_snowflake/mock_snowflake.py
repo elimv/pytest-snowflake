@@ -87,7 +87,11 @@ class _MockedCursor:
 
     @property
     def description(self):
-        """This is a partial description.
+        """Return description of the active cursor.
+
+        If a cursor_description was provided when registering the query then use it, otherwise
+        construct a partial description containing only the column name.
+
         Normally the description would be a list of tuples where each tuple contains:
         - name
         - type_code
@@ -96,12 +100,14 @@ class _MockedCursor:
         - precision
         - scale
         - null_ok
-
-        For now we include only the name.
         """
-        description = [
-            (column_name,) for column_name in self._current_results_set_row_generator.column_names
-        ]
+        if self._current_results_set_row_generator.cursor_description is None:
+            description = [
+                (column_name,)
+                for column_name in self._current_results_set_row_generator.column_names
+            ]
+        else:
+            description = copy.deepcopy(self._current_results_set_row_generator.cursor_description)
         return description
 
     def close(self):
@@ -112,8 +118,14 @@ class _MockedCursor:
 
 
 class ResultSetRowGenerator:
-    def __init__(self, column_names: List[str], data: pd.DataFrame):
+    def __init__(
+        self,
+        column_names: List[str],
+        data: pd.DataFrame,
+        cursor_description: Optional[Tuple] = None,
+    ):
         self.column_names = column_names
+        self.cursor_description = cursor_description
         self._data = data
 
     def __iter__(self):
@@ -142,25 +154,39 @@ class MockSnowflake:
         query: str,
         result_set_row_generator: ResultSetRowGenerator,
         params: QueryParamsType = None,
+        cursor_description: Optional[Tuple] = None,
     ) -> None:
         params_as_tuple = _convert_params_to_tuple(params)
         key = (query, params_as_tuple)
         self._query_result_set_row_generators[key] = result_set_row_generator
 
     def register_query_from_csv(
-        self, query: str, path: str, params: QueryParamsType = None, **csv_reader_params: Any
+        self,
+        query: str,
+        path: str,
+        params: QueryParamsType = None,
+        cursor_description: Optional[Tuple] = None,
+        **csv_reader_params: Any,
     ) -> None:
         df = pd.read_csv(path, **csv_reader_params)
-        self.register_query_from_dataframe(query, df, params)
+        self.register_query_from_dataframe(query, df, params, cursor_description=cursor_description)
 
     def register_query_from_dataframe(
-        self, query: str, dataframe: pd.DataFrame, params: QueryParamsType = None
+        self,
+        query: str,
+        dataframe: pd.DataFrame,
+        params: QueryParamsType = None,
+        cursor_description: Optional[Tuple] = None,
     ) -> None:
         result_set_row_generator = ResultSetRowGenerator(
-            column_names=dataframe.columns.tolist(), data=dataframe
+            column_names=dataframe.columns.tolist(),
+            data=dataframe,
+            cursor_description=cursor_description,
         )
         self._register_query(
-            query, result_set_row_generator=result_set_row_generator, params=params
+            query,
+            result_set_row_generator=result_set_row_generator,
+            params=params,
         )
 
     def create_cursor(self, cursor_class=SnowflakeCursor) -> _MockedCursor:

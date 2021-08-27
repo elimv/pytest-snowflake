@@ -37,6 +37,16 @@ def sample_csv_data():
 
 
 @pytest.fixture
+def sample_data_cursor_description():
+    description = [
+        ("INDEX", 0, None, None, 38, 0, True),
+        ("NAME", 2, None, 16777216, None, None, True),
+        ("AGE", 0, None, None, 38, 0, True),
+    ]
+    return description
+
+
+@pytest.fixture
 def csv_file(tmp_path, sample_csv_data):
     csv_path = tmp_path / "test-data.csv"
     csv_path.write_text(sample_csv_data)
@@ -457,3 +467,33 @@ def test_mocked_cursor_is_closed_property_is_false_after_cursor_close_method_is_
 
     cursor.close()
     assert cursor.is_closed()
+
+
+def test_mocked_cursor_provides_partial_description_by_default(snowfake, query, sample_csv_data):
+    buffer = io.StringIO(sample_csv_data)
+    df = pd.read_csv(buffer)
+
+    snowfake.register_query_from_dataframe(query=query, dataframe=df)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    assert cursor.description == [(name,) for name in df.columns]
+
+
+def test_mocked_cursor_returns_description_provided_to_register_query(
+    snowfake, query, sample_csv_data, sample_data_cursor_description
+):
+    buffer = io.StringIO(sample_csv_data)
+    df = pd.read_csv(buffer)
+
+    snowfake.register_query_from_dataframe(
+        query=query, dataframe=df, cursor_description=sample_data_cursor_description
+    )
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    assert cursor.description == sample_data_cursor_description
