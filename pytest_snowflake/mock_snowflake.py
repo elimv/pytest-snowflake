@@ -6,7 +6,7 @@ import pytest
 from snowflake.connector import DatabaseError, DictCursor
 from snowflake.connector.cursor import SnowflakeCursor
 from snowflake.connector.errorcode import ER_CURSOR_IS_CLOSED
-from typing import Any, Callable, Dict, Generator, Iterator, List, Optional, Tuple, Union
+from typing import Any, Callable, Dict, Generator, Iterator, List, Optional, Sequence, Tuple, Union
 
 CURSOR_TYPE_TO_OUTPUT_MODE = {
     DictCursor: "dict",
@@ -46,11 +46,15 @@ class _MockedCursor:
     def execute(self, query: str, params: QueryParamsType = None) -> _MockedCursor:
         if self._is_closed:
             raise DatabaseError(f"{ER_CURSOR_IS_CLOSED}: Cursor is closed in execute.")
-
         result_set_row_generator = self._mock_snowflake.get(query, params)
         self._mock_snowflake.mark_query_as_executed(query, params)
         self._current_row_iterator = iter(result_set_row_generator)
         self._current_results_set_row_generator = result_set_row_generator
+        return self
+
+    def executemany(self, command: str, seqparams: Sequence[QueryParamsType]) -> _MockedCursor:
+        for params in seqparams:
+            self.execute(command, params=params)
         return self
 
     def fetchone(self) -> OutputType:
