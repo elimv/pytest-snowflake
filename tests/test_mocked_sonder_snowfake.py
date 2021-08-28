@@ -6,6 +6,8 @@ import textwrap
 from snowflake.connector import DatabaseError, DictCursor
 from snowflake.connector.cursor import SnowflakeCursor
 
+from pytest_snowflake.mock_snowflake import MockSnowflake
+
 
 @pytest.fixture
 def query():
@@ -538,3 +540,17 @@ def test_fetching_results_before_executing_query_results_in_an_error(snowfake):
     cursor = connection.cursor()
     with pytest.raises(TypeError, match=r"^'NoneType' object is not an iterator"):
         assert cursor.fetchone()
+
+
+def test_executemany_executes_query_for_each_param_provided(snowfake: MockSnowflake):
+    snowfake.allow_non_registered_queries = True
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    query = "insert into table (name, age) values (?, ?)"
+    sequence_of_params = [("Alice", 39), ("Bob", 24)]
+
+    cursor.executemany(command=query, seqparams=sequence_of_params)
+
+    assert len(snowfake.queries_executed) == len(sequence_of_params)
