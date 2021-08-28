@@ -6,8 +6,6 @@ import textwrap
 from snowflake.connector import DatabaseError, DictCursor
 from snowflake.connector.cursor import SnowflakeCursor
 
-from pytest_snowflake.mock_snowflake import MockSnowflake
-
 
 @pytest.fixture
 def query():
@@ -542,7 +540,7 @@ def test_fetching_results_before_executing_query_results_in_an_error(snowfake):
         assert cursor.fetchone()
 
 
-def test_executemany_executes_query_for_each_param_provided(snowfake: MockSnowflake):
+def test_executemany_executes_query_for_each_param_provided(snowfake):
     snowfake.allow_non_registered_queries = True
 
     connection = snowflake.connector.connect(user="user", password="password")
@@ -554,3 +552,30 @@ def test_executemany_executes_query_for_each_param_provided(snowfake: MockSnowfl
     cursor.executemany(command=query, seqparams=sequence_of_params)
 
     assert len(snowfake.queries_executed) == len(sequence_of_params)
+
+
+def test_snowfake_fixture_stores_connection_parameters(snowfake):
+    snowflake.connector.connect(user="usr", password="pw")
+    args, kwargs = snowfake.connection_parameters[0]
+
+    assert len(snowfake.connection_parameters) == 1
+    assert args == tuple()
+    assert kwargs == {"user": "usr", "password": "pw"}
+
+
+def test_snowfake_fixture_stores_connection_parameters_for_each_connection(snowfake):
+    snowflake.connector.connect(user="usr", password="pw", database="db1")
+    snowflake.connector.connect(user="another_usr", password="another_pw", database="db2")
+
+    assert len(snowfake.connection_parameters) == 2
+    args, kwargs = snowfake.connection_parameters[0]
+    assert args == ()
+    assert kwargs == {"user": "usr", "password": "pw", "database": "db1"}
+
+    args, kwargs = snowfake.connection_parameters[1]
+    assert args == ()
+    assert kwargs == {"user": "another_usr", "password": "another_pw", "database": "db2"}
+
+
+def test_snowflake_fixture_connection_parameters_is_empty_if_no_connection_has_been_made(snowfake):
+    assert snowfake.connection_parameters == []
