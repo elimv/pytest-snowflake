@@ -156,6 +156,7 @@ class MockSnowflake:
             Tuple[str, NormalizedParamsType], ResultSetRowGenerator
         ] = {}
         self._queries_executed: List[Tuple[str, QueryParamsType]] = []
+        self._connection_parameters: List[Tuple[Tuple[Any, ...], Dict[str, Any]]] = []
 
     def _register_query(
         self,
@@ -239,7 +240,7 @@ class MockSnowflake:
         self._configurations["allow_query_to_be_executed_multiple_times"] = value
 
     @staticmethod
-    def _validate_configuration(value):
+    def _validate_configuration(value) -> None:
         if not isinstance(value, bool):
             raise ValueError(f"Configuration value must be a bool! (Got: {type(value)})")
 
@@ -272,11 +273,21 @@ class MockSnowflake:
         unexecuted_queries = all_query_keys - executed_query_keys
         assert not unexecuted_queries
 
+    def _store_connection_parameters(self, *args, **kwargs) -> None:
+        self._connection_parameters.append((args, kwargs))
+
+    @property
+    def connection_parameters(self) -> List[Tuple[Tuple[Any, ...], Dict[str, Any]]]:
+        return copy.deepcopy(self._connection_parameters)
+
 
 @pytest.fixture(scope="function")
 def snowfake(mocker) -> Generator[MockSnowflake, None, None]:
     mocked_snowflake = MockSnowflake()
-    mocker.patch("snowflake.connector.connection.SnowflakeConnection.connect")
+    mocker.patch(
+        "snowflake.connector.connection.SnowflakeConnection.connect",
+        side_effect=mocked_snowflake._store_connection_parameters,
+    )
     mocker.patch(
         "snowflake.connector.connection.SnowflakeConnection.cursor",
         mocked_snowflake.create_cursor,
