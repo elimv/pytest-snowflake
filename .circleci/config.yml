@@ -61,8 +61,8 @@ jobs:
           command: |
             poetry version ${CIRCLE_TAG}
             poetry build
-            poetry publish --repository sonder -u ${NEXUS_PYTHON_USER} -p ${NEXUS_PYTHON_PASSWORD}
-
+            poetry config repositories.sonder-publish https://sonder.jfrog.io/artifactory/api/pypi/sonder-python/
+            poetry publish --repository sonder-publish -u ${ARTIFACTORY_PYTHON_USER} -p ${ARTIFACTORY_PYTHON_PASSWORD}
 
 workflows:
   version: 2
