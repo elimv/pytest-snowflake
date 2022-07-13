@@ -8,8 +8,6 @@ jobs:
     steps:
       - checkout:
           path: ~/project/pytest-snowflake
-      - setup_remote_docker:
-          docker_layer_caching: true
       - run:
           name: Install dependencies (without having poetry use a virtualenv)
           command: |
