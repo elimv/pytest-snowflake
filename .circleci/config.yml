@@ -1,9 +1,14 @@
 version: 2.1
 
+parameters:
+  image-tag:
+    type: string
+    default: 3.7.10
+
 jobs:
   build_and_test:
     docker:
-      - image: circleci/python:3.7.10
+      - image: cimg/python:<< pipeline.parameters.image-tag >>
     working_directory: ~/project/pytest-snowflake
     steps:
       - checkout:
@@ -48,7 +53,7 @@ jobs:
             - pytest-snowflake
   publish_package:
     docker:
-      - image: circleci/python:3.7
+      - image: cimg/python:<< pipeline.parameters.image-tag >>
     working_directory: ~/project/pytest-snowflake
     steps:
       - attach_workspace:
