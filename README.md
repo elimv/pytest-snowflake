@@ -216,20 +216,36 @@ using the `snowfake.assert_all_registered_queries_have_been_executed()` method.
 
 
 ## Development
-A new version of the `pytest-snowflake` package is built and published automatically by CircleCI
-when a new git tag is pushed to github. The tag must have the format `<major>.<minor>.<patch>`.
+A new version of the `pytest-snowflake` package is built and published automatically by CircleCI.
+### Publishing the package
+#### Beta versions
+Beta versions of the packages are only build when a new git tag is pushed to github.
+The tag must have the format `<major>.<minor>.<patch>b<number>`.
 This tag format is specified in tag filters of workflows section of the `.circleci/config.yml` file.
 
 To create a push a tag:
 ```bash
-git tag 0.1.0
-git push origin 0.1.0
+git tag 0.1.0b0
+git push origin 0.1.0b0
 ```
 
 To delete a tag locally and on github:
 _This may be helpful if CircleCI was unable to build and publish the package - don't do this if the
 package was already published!_
 ```bash
-git tag --delete 0.1.0
-git push --delete origin 0.1.0
+git tag --delete 0.1.0b0
+git push --delete origin 0.1.0b0
 ```
+
+#### Regular releases
+Regular releases of the package are built when a new version is pushed to the `main` branch. This
+is controlled by the version number in the `pyproject.toml` file and managed with the `bubble-wrap`
+package.
+
+Upon merge into `main`, if the version number in `pyproject.toml` is already published in the
+private PyPI, nothing will be done. However, if the version number has been updated then a new
+version of the package will be published.
+
+Note that version numbers must follow semver and cannot skip versions (for example, publishing
+version 2.0.0 _must_ require a 1.x.x series version to have already been published - you cannot
+go from 0.9.9 to 2.0.0).
