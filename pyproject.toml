@@ -5,6 +5,10 @@ description = "Python pytest plugin to mock Snowflake connections"
 authors = ["Patrick Lazarus <patrick.lazarus@sonder.com>"]
 packages = [{ include = "pytest_snowflake"}]
 
+[[tool.poetry.source]]
+name = "sonder"
+url = "https://sonder.jfrog.io/artifactory/api/pypi/sonder-python/simple"
+
 [tool.poetry.dependencies]
 python = "^3.7"
 pytest = "^6.1.1"
@@ -19,6 +23,7 @@ black = "^22.3.0"
 pytest-cov = "^2.10.1"
 flake8 = "^3.9.1"
 isort = "^5.8.0"
+bubble-wrap = "^1.0.0"
 
 [tool.poetry.plugins.pytest11]
 snowfake = "pytest_snowflake.mock_snowflake"
@@ -33,7 +38,6 @@ include_trailing_comma = true
 known_standard_library = "dataclasses"
 line_length = 100
 multi_line_output = 3
-
 [build-system]
 requires = ["poetry-core>=1.0.0"]
 build-backend = "poetry.core.masonry.api"
