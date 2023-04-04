@@ -7,19 +7,16 @@ parameters:
 
 jobs:
   setup_dependencies:
-    parameters:
-      image-tag:
-        type: string    
     working_directory: ~/project/pytest-snowflake
     docker:
-      - image: cimg/python:<< parameters.image-tag >>
+      - image: cimg/python:<< pipeline.parameters.image-tag >>
     steps:
       - checkout:
           path: ~/project/pytest-snowflake
       - restore_cache:
           keys:
-            - pytest-snowflake-python-<< parameters.image-tag >>-v1-{{ checksum "poetry.lock" }}
-            - pytest-snowflake-python-<< parameters.image-tag >>-v1
+            - pytest-snowflake-python-<< pipeline.parameters.image-tag >>-v1-{{ checksum "poetry.lock" }}
+            - pytest-snowflake-python-<< pipeline.parameters.image-tag >>-v1
       - run:
           name: Install dependencies (without having poetry use a virtualenv)
           command: |
@@ -33,7 +30,7 @@ jobs:
             poetry config virtualenvs.in-project true
             poetry install --remove-untracked
       - save_cache:
-          key: pytest-snowflake-python-<< parameters.image-tag >>-v1-{{ checksum "poetry.lock" }}
+          key: pytest-snowflake-python-<< pipeline.parameters.image-tag >>-v1-{{ checksum "poetry.lock" }}
           paths:
             - /home/circleci/project/pytest-snowflake/.venv
       - persist_to_workspace:
@@ -122,9 +119,6 @@ workflows:
           filters: &publish-beta-package-tag-filters
             tags:
               only: /^[0-9]+\.[0-9]+\.[0-9]+b[0-9]+$/
-          matrix:
-            parameters:
-              image-tag: ["3.7.10", "3.8.16"]
       - validate_code:
           requires:
             - setup_dependencies
