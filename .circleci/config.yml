@@ -3,7 +3,7 @@ version: 2.1
 parameters:
   image-tag:
     type: string
-    default: 3.7.10
+    default: 3.8.16
 
 jobs:
   setup_dependencies:
