@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "pytest-snowflake"
-version = "0.2.6"
+version = "0.3.0"
 description = "Python pytest plugin to mock Snowflake connections"
 authors = ["Patrick Lazarus <patrick.lazarus@sonder.com>"]
 packages = [{ include = "pytest_snowflake"}]
@@ -10,7 +10,7 @@ name = "sonder"
 url = "https://sonder.jfrog.io/artifactory/api/pypi/sonder-python/simple"
 
 [tool.poetry.dependencies]
-python = "^3.11.2"
+python = "^3.8.16"
 pytest = "^6.1.1"
 pytest-mock = "^3.3.1"
 snowflake-connector-python = "^3.0.2"
