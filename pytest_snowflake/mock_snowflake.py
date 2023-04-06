@@ -42,6 +42,7 @@ class _MockedCursor:
         self._current_row_iterator: Optional[Iterator[OutputType]] = None
         self._current_results_set_row_generator: Optional[ResultSetRowGenerator] = None
         self._is_closed = False
+        self.rowcount = 0
 
     def execute(self, query: str, params: QueryParamsType = None) -> _MockedCursor:
         if self._is_closed:
@@ -63,6 +64,7 @@ class _MockedCursor:
             # Snowflake connector object...
             raise TypeError("'NoneType' object is not an iterator")
         row = next(self._current_row_iterator)
+        self.rowcount += 1
         if self._output_mode == "dict":
             row = dict(zip(self._current_results_set_row_generator.column_names, row))
         return row
