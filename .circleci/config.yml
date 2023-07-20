@@ -3,7 +3,7 @@ version: 2.1
 parameters:
   image-tag:
     type: string
-    default: 3.10.12
+    default: 3.8.17
 
 orbs:
   aws-cli: circleci/aws-cli@4.0.0
@@ -23,8 +23,7 @@ commands:
           name: Configure CodeArtifact auth
           command: |
             echo "export POETRY_HTTP_BASIC_SONDER_USERNAME=aws" >> ${BASH_ENV}
-            POETRY_HTTP_BASIC_SONDER_PASSWORD=`aws codeartifact get-authorization-token --domain sonder-prod --domain-owner 111664848662 --region us-east-1 --query authorizationToken --output text`
-            echo "export POETRY_HTTP_BASIC_SONDER_PASSWORD=${POETRY_HTTP_BASIC_SONDER_PASSWORD}" >> $BASH_ENV
+            echo "export POETRY_HTTP_BASIC_SONDER_PASSWORD=$(aws codeartifact get-authorization-token --domain sonder-prod --domain-owner 111664848662 --region us-east-1 --query authorizationToken --output text)" >> $BASH_ENV
 
 jobs:
   setup_dependencies:
@@ -121,7 +120,7 @@ jobs:
             poetry build
 
             safe-publish \
-                --package-name=deng-base \
+                --package-name=pytest-snowflake \
                 --version=$(poetry version -s) \
                 --repository=sonder-publish \
                 --username=${POETRY_HTTP_BASIC_SONDER_USERNAME} \
