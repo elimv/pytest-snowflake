@@ -104,7 +104,7 @@ jobs:
       - attach_workspace:
           at: ~/project/pytest-snowflake
       - codeartifact-login:
-        role: python-artifact-publisher          
+          role: python-artifact-publisher          
       - run:
           name: Configure shell to activate virtualenv
           command: echo "source /home/circleci/project/pytest-snowflake/.venv/bin/activate" >> ${BASH_ENV}
