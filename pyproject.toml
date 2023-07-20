@@ -7,7 +7,8 @@ packages = [{ include = "pytest_snowflake"}]
 
 [[tool.poetry.source]]
 name = "sonder"
-url = "https://sonder.jfrog.io/artifactory/api/pypi/sonder-python/simple"
+url = "https://sonder-prod-111664848662.d.codeartifact.us-east-1.amazonaws.com/pypi/sonder-python/simple/"
+priority = "explicit"
 
 [tool.poetry.dependencies]
 python = "^3.8.16"
@@ -23,7 +24,7 @@ black = "^22.3.0"
 pytest-cov = "^2.10.1"
 flake8 = "^3.9.1"
 isort = "^5.8.0"
-bubble-wrap = "^1.0.0"
+bubble-wrap = { version = "^2.0.0", source = "sonder" }
 
 [tool.poetry.plugins.pytest11]
 snowfake = "pytest_snowflake.mock_snowflake"
