@@ -3,7 +3,28 @@ version: 2.1
 parameters:
   image-tag:
     type: string
-    default: 3.8.16
+    default: 3.10.12
+
+orbs:
+  aws-cli: circleci/aws-cli@4.0.0
+  sonder: sonder/common-build@1.0.4
+
+commands:
+  codeartifact-login:
+    parameters:
+      role:
+        default: "code-artifact-read-only"
+        type: string
+    steps:
+      - aws-cli/install
+      - sonder/assume-role:
+          role-name: << parameters.role >>
+      - run:
+          name: Configure CodeArtifact auth
+          command: |
+            echo "export POETRY_HTTP_BASIC_SONDER_USERNAME=aws" >> ${BASH_ENV}
+            POETRY_HTTP_BASIC_SONDER_PASSWORD=`aws codeartifact get-authorization-token --domain sonder-prod --domain-owner 111664848662 --region us-east-1 --query authorizationToken --output text`
+            echo "export POETRY_HTTP_BASIC_SONDER_PASSWORD=${POETRY_HTTP_BASIC_SONDER_PASSWORD}" >> $BASH_ENV
 
 jobs:
   setup_dependencies:
@@ -15,28 +36,26 @@ jobs:
           path: ~/project/pytest-snowflake
       - restore_cache:
           keys:
-            - pytest-snowflake-python-<< pipeline.parameters.image-tag >>-v1-{{ checksum "poetry.lock" }}
-            - pytest-snowflake-python-<< pipeline.parameters.image-tag >>-v1
+            - pytest-snowflake-python-<< pipeline.parameters.image-tag >>-v2-{{ checksum "poetry.lock" }}
+            - pytest-snowflake-python-<< pipeline.parameters.image-tag >>-v2
+      - codeartifact-login
       - run:
           name: Install dependencies (without having poetry use a virtualenv)
-          command: |
-            export POETRY_HTTP_BASIC_SONDER_USERNAME=${ARTIFACTORY_PYTHON_USER}
-            export POETRY_HTTP_BASIC_SONDER_PASSWORD=${ARTIFACTORY_PYTHON_PASSWORD}
-            
+          command: |            
             python -m venv .venv --copies
             echo "source /home/circleci/project/pytest-snowflake/.venv/bin/activate" >> ${BASH_ENV}
 
-            poetry config experimental.new-installer false
             poetry config virtualenvs.in-project true
-            poetry install --remove-untracked
+            poetry install --no-ansi --sync
       - save_cache:
-          key: pytest-snowflake-python-<< pipeline.parameters.image-tag >>-v1-{{ checksum "poetry.lock" }}
+          key: pytest-snowflake-python-<< pipeline.parameters.image-tag >>-v2-{{ checksum "poetry.lock" }}
           paths:
             - /home/circleci/project/pytest-snowflake/.venv
       - persist_to_workspace:
           root: ~/project/pytest-snowflake
           paths:
             - .venv
+  
   validate_code:
     working_directory: ~/project/pytest-snowflake
     docker:
@@ -85,29 +104,29 @@ jobs:
       - checkout
       - attach_workspace:
           at: ~/project/pytest-snowflake
+      - codeartifact-login:
+        role: python-artifact-publisher          
       - run:
           name: Configure shell to activate virtualenv
           command: echo "source /home/circleci/project/pytest-snowflake/.venv/bin/activate" >> ${BASH_ENV}
       - run:
           name: Build and publish package
           command: |
-            export ARTIFACTORY_USERNAME=${ARTIFACTORY_PYTHON_USER}
-            export ARTIFACTORY_PASSWORD=${ARTIFACTORY_PYTHON_PASSWORD}
-
             if [ -n "${CIRCLE_TAG}" ]; then
               poetry version $(echo ${CIRCLE_TAG})
               allow_prerelease="--allow-prerelease"
             fi
+
+            poetry config repositories.sonder-publish https://sonder-prod-111664848662.d.codeartifact.us-east-1.amazonaws.com/pypi/sonder-python/
             poetry build
-            poetry config repositories.sonder-publish https://sonder.jfrog.io/artifactory/api/pypi/sonder-python/
 
             safe-publish \
-              --package-name=pytest-snowflake \
-              --version=$(poetry version -s) \
-              --repository=sonder-publish \
-              --username=${ARTIFACTORY_USERNAME} \
-              --password=${ARTIFACTORY_PASSWORD} \
-              ${allow_prerelease}
+                --package-name=deng-base \
+                --version=$(poetry version -s) \
+                --repository=sonder-publish \
+                --username=${POETRY_HTTP_BASIC_SONDER_USERNAME} \
+                --password=${POETRY_HTTP_BASIC_SONDER_PASSWORD} \
+                ${allow_prerelease}
 
 workflows:
   version: 2
