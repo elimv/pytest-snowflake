@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 import snowflake
 import textwrap
-from snowflake.connector import DatabaseError, DictCursor
+from snowflake.connector import DatabaseError, DictCursor, ProgrammingError
 from snowflake.connector.cursor import SnowflakeCursor
 
 
@@ -152,6 +152,18 @@ def test_mocked_cursor_returns_data_from_list_when_queried(snowfake, query, samp
     cursor.execute(query)
     results = cursor.fetchall()
     assert len(results) == 4
+
+
+def test_mocked_cursor_raises_registered_exception_when_executing_query(snowfake, query):
+    error_message = "Query is bad"
+    error = ProgrammingError(error_message)
+    snowfake.register_failing_query(query=query, error=error)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    with pytest.raises(ProgrammingError, match=error_message):
+        cursor.execute(query)
 
 
 def test_mocked_cursor_returns_empty_list_when_calling_fetchall_more_than_once(

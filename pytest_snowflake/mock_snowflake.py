@@ -184,6 +184,13 @@ class MockSnowflake:
             params=params,
         )
 
+    def register_failing_query(
+        self, query: str, error: Exception, params: QueryParamsType = None
+    ) -> None:
+        params_as_tuple = convert_params_to_tuple(params)
+        key = (query, params_as_tuple)
+        self._query_result_set_row_generators[key] = ErrorRaiser(error)
+
     def create_cursor(self, cursor_class=SnowflakeCursor) -> _MockedCursor:
         output_mode = CURSOR_TYPE_TO_OUTPUT_MODE[cursor_class]
         mocked_cursor = _MockedCursor(mock_snowflake=self, output_mode=output_mode)
