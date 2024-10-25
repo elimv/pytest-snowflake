@@ -1,0 +1,11 @@
+# Change log
+
+## 0.4.0
+- Added two new registration methods to the `snowfake` fixture:
+  1. `register_failing_query` - A query that will cause an error when executed
+    (e.g. unable to use a rule, access a schema, or cause a compilation error).
+    This is occasionally needed for fully testing code that uses Snowflake.
+  2. `register_query_from_data` - Register a query with a list of dictionaries
+    instead of having to provide a dataframe or CSV file. Can make for tests
+    that are shorter, easier to read, and more to the point.
+- Refactored by splitting the code into a couple files.
