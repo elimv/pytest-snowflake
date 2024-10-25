@@ -47,10 +47,14 @@ class _MockedCursor:
     def execute(self, query: str, params: QueryParamsType = None) -> _MockedCursor:
         if self._is_closed:
             raise DatabaseError(f"{ER_CURSOR_IS_CLOSED}: Cursor is closed in execute.")
-        result_set_row_generator = self._mock_snowflake.get(query, params)
+        result_generator = self._mock_snowflake.get(query, params)
+
+        if isinstance(result_generator, ErrorRaiser):
+            raise result_generator.get_error()
+
         self._mock_snowflake.mark_query_as_executed(query, params)
-        self._current_row_iterator = iter(result_set_row_generator)
-        self._current_results_set_row_generator = result_set_row_generator
+        self._current_row_iterator = iter(result_generator)
+        self._current_results_set_row_generator = result_generator
         return self
 
     def executemany(self, command: str, seqparams: Sequence[QueryParamsType]) -> _MockedCursor:
@@ -127,6 +131,14 @@ class _MockedCursor:
         return self._is_closed
 
 
+class ErrorRaiser:
+    def __init__(self, error: Exception):
+        self._error = error
+
+    def get_error(self) -> Exception:
+        return self._error
+
+
 class ResultSetRowGenerator:
     def __init__(
         self,
@@ -147,6 +159,9 @@ def _empty_result_set_row_generator() -> ResultSetRowGenerator:
     return result_set_row_generator
 
 
+RegisteredQueryOutputType = Union[ResultSetRowGenerator, ErrorRaiser]
+
+
 class MockSnowflake:
     def __init__(self):
         self._configurations = {
@@ -155,7 +170,7 @@ class MockSnowflake:
             "allow_query_to_be_executed_multiple_times": False,
         }
         self._query_result_set_row_generators: Dict[
-            Tuple[str, NormalizedParamsType], ResultSetRowGenerator
+            Tuple[str, NormalizedParamsType], RegisteredQueryOutputType
         ] = {}
         self._queries_executed: List[Tuple[str, QueryParamsType]] = []
         self._connection_parameters: List[Tuple[Tuple[Any, ...], Dict[str, Any]]] = []
@@ -217,7 +232,7 @@ class MockSnowflake:
         mocked_cursor = _MockedCursor(mock_snowflake=self, output_mode=output_mode)
         return mocked_cursor
 
-    def get(self, query: str, params: QueryParamsType = None) -> ResultSetRowGenerator:
+    def get(self, query: str, params: QueryParamsType = None) -> RegisteredQueryOutputType:
         params_as_tuple = _convert_params_to_tuple(params)
         key = (query, params_as_tuple)
         try:
