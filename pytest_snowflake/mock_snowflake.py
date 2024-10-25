@@ -6,33 +6,21 @@ import pytest
 from snowflake.connector import DatabaseError, DictCursor
 from snowflake.connector.cursor import SnowflakeCursor
 from snowflake.connector.errorcode import ER_CURSOR_IS_CLOSED
-from typing import Any, Callable, Dict, Generator, Iterator, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, Generator, Iterator, List, Optional, Sequence, Tuple
+
+from pytest_snowflake.query_results import ErrorRaiser, ResultSetRowGenerator
+from pytest_snowflake.types import (
+    NormalizedParamsType,
+    OutputType,
+    QueryParamsType,
+    RegisteredQueryOutputType,
+)
+from pytest_snowflake.utils import convert_params_to_tuple, empty_result_set_row_generator
 
 CURSOR_TYPE_TO_OUTPUT_MODE = {
     DictCursor: "dict",
     SnowflakeCursor: "tuple",
 }
-
-OutputType = Union[Tuple[Any, ...], Dict[str, Any]]
-ResultSetCreatorType = Callable[[str], Iterator[OutputType]]
-ScalarType = Union[str, int, float]
-QueryParamsType = Optional[
-    Union[Tuple[ScalarType], List[ScalarType], Dict[str, ScalarType], ScalarType]
-]
-NormalizedParamsType = Tuple[Union[Tuple[str, ScalarType], ScalarType], ...]
-
-
-def _convert_params_to_tuple(params: QueryParamsType) -> NormalizedParamsType:
-    converted: NormalizedParamsType
-    if isinstance(params, dict):
-        converted = tuple((key, value) for key, value in params.items())
-    elif params is None:
-        converted = tuple()
-    elif isinstance(params, (str, int, float)):
-        converted = (params,)
-    else:
-        converted = tuple(params)
-    return converted
 
 
 class _MockedCursor:
@@ -131,37 +119,6 @@ class _MockedCursor:
         return self._is_closed
 
 
-class ErrorRaiser:
-    def __init__(self, error: Exception):
-        self._error = error
-
-    def get_error(self) -> Exception:
-        return self._error
-
-
-class ResultSetRowGenerator:
-    def __init__(
-        self,
-        column_names: List[str],
-        query_results: pd.DataFrame,
-        cursor_description: Optional[List[Tuple]] = None,
-    ):
-        self.column_names = column_names
-        self.cursor_description = cursor_description
-        self._query_results = query_results
-
-    def __iter__(self) -> Iterator[Tuple[Any, Any]]:
-        return self._query_results.itertuples(index=False, name=None)
-
-
-def _empty_result_set_row_generator() -> ResultSetRowGenerator:
-    result_set_row_generator = ResultSetRowGenerator([], pd.DataFrame())
-    return result_set_row_generator
-
-
-RegisteredQueryOutputType = Union[ResultSetRowGenerator, ErrorRaiser]
-
-
 class MockSnowflake:
     def __init__(self):
         self._configurations = {
@@ -181,7 +138,7 @@ class MockSnowflake:
         result_set_row_generator: ResultSetRowGenerator,
         params: QueryParamsType = None,
     ) -> None:
-        params_as_tuple = _convert_params_to_tuple(params)
+        params_as_tuple = convert_params_to_tuple(params)
         key = (query, params_as_tuple)
         self._query_result_set_row_generators[key] = result_set_row_generator
 
@@ -233,7 +190,7 @@ class MockSnowflake:
         return mocked_cursor
 
     def get(self, query: str, params: QueryParamsType = None) -> RegisteredQueryOutputType:
-        params_as_tuple = _convert_params_to_tuple(params)
+        params_as_tuple = convert_params_to_tuple(params)
         key = (query, params_as_tuple)
         try:
             result_set_row_generator = copy.deepcopy(self._query_result_set_row_generators[key])
@@ -242,7 +199,7 @@ class MockSnowflake:
                 del self._query_result_set_row_generators[key]
         except KeyError as exc:
             if self._configurations["allow_non_registered_queries"]:
-                result_set_row_generator = _empty_result_set_row_generator()
+                result_set_row_generator = empty_result_set_row_generator()
             else:
                 raise ValueError(
                     "No mocked query can be found for the query provided!\n"
@@ -295,7 +252,7 @@ class MockSnowflake:
 
         executed_query_keys = set()
         for query, params in self._queries_executed:
-            params_as_tuple = _convert_params_to_tuple(params)
+            params_as_tuple = convert_params_to_tuple(params)
             executed_query_keys.add((query, params_as_tuple))
 
         unexecuted_queries = all_query_keys - executed_query_keys
