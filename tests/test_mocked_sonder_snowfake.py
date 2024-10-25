@@ -23,16 +23,21 @@ def query_with_param():
 
 
 @pytest.fixture
-def sample_csv_data():
-    csv_string = textwrap.dedent(
-        """
-        index,name,age
-        1,Alice,39
-        2,Bob,24
-        3,Charlie,7
-        5,Elisabeth,54
-        """
-    )
+def sample_data():
+    data = [
+        {"index": 1, "name": "Alice", "age": "39"},
+        {"index": 2, "name": "Bob", "age": "24"},
+        {"index": 3, "name": "Charlie", "age": "7"},
+        {"index": 4, "name": "Elisabeth", "age": "54"},
+    ]
+    return data
+
+
+@pytest.fixture
+def sample_csv_data(sample_data):
+    csv_string = "index,name,age\n"
+    for record in sample_data:
+        csv_string += f"{record['index']},{record['name']},{record['age']}\n"
     return csv_string
 
 
@@ -113,9 +118,7 @@ def csv_file_with_date(tmp_path, csv_data_with_date):
     return str(csv_path)
 
 
-def test_mocked_cursor_returns_data_from_dataframe_file_when_queried(
-    snowfake, query, sample_csv_data
-):
+def test_mocked_cursor_returns_data_from_dataframe_when_queried(snowfake, query, sample_csv_data):
     buffer = io.StringIO(sample_csv_data)
     df = pd.read_csv(buffer)
 
@@ -131,6 +134,17 @@ def test_mocked_cursor_returns_data_from_dataframe_file_when_queried(
 
 def test_mocked_cursor_returns_data_read_from_csv_file_when_queried(snowfake, query, csv_file):
     snowfake.register_query_from_csv(query=query, path=csv_file)
+
+    connection = snowflake.connector.connect(user="user", password="password")
+    cursor = connection.cursor()
+
+    cursor.execute(query)
+    results = cursor.fetchall()
+    assert len(results) == 4
+
+
+def test_mocked_cursor_returns_data_from_list_when_queried(snowfake, query, sample_data):
+    snowfake.register_query_from_data(query=query, data=sample_data)
 
     connection = snowflake.connector.connect(user="user", password="password")
     cursor = connection.cursor()

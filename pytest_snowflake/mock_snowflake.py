@@ -170,6 +170,17 @@ class MockSnowflake:
         key = (query, params_as_tuple)
         self._query_result_set_row_generators[key] = result_set_row_generator
 
+    def register_query_from_data(
+        self,
+        query: str,
+        data: List[Dict[str, Any]],
+        params: QueryParamsType = None,
+        *,
+        cursor_description: Optional[List[Tuple]] = None,
+    ) -> None:
+        df = pd.DataFrame(data)
+        self.register_query_from_dataframe(query, df, params, cursor_description=cursor_description)
+
     def register_query_from_csv(
         self,
         query: str,
