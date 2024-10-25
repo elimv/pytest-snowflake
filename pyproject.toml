@@ -1,6 +1,6 @@
 [tool.poetry]
 name = "pytest-snowflake"
-version = "0.3.1"
+version = "0.4.0"
 description = "Python pytest plugin to mock Snowflake connections"
 authors = ["Patrick Lazarus <patrick.lazarus@sonder.com>"]
 packages = [{ include = "pytest_snowflake"}]
