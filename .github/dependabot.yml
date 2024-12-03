@@ -1,0 +1,17 @@
+version: 2
+registries:
+  python-codeartifact:
+    type: python-index
+    url: https://sonder-prod-111664848662.d.codeartifact.us-east-1.amazonaws.com/pypi/sonder-python/simple/
+    username: aws
+    password: ${{secrets.CODE_ARTIFACT_TOKEN}}
+updates:
+  - package-ecosystem: pip
+    directory: "/"
+    schedule:
+      interval: daily
+      time: "13:00"
+      timezone: "America/New_York"
+    registries:
+      - python-codeartifact
+    insecure-external-code-execution: allow
