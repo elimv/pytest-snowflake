@@ -249,3 +249,15 @@ version of the package will be published.
 Note that version numbers must follow semver and cannot skip versions (for example, publishing
 version 2.0.0 _must_ require a 1.x.x series version to have already been published - you cannot
 go from 0.9.9 to 2.0.0).
+
+## Dependency Management
+This project uses `Dependabot` to manage dependencies and keep them up-to-date. 
+`Dependabot` is configured to check for updates daily and will first try to resolve dependencies
+using the public `PyPI` registry then it will check the private `AWS CodeArtifact` registry.
+
+To access the private registry, Dependabot authenticates using a token stored in the `CODE_ARTIFACT_TOKEN` GitHub secret.
+This token is automatically refreshed, ensuring uninterrupted access to the private registry. [Here is the repo for dependabot-secret-updater](https://github.com/Flatbook/dependabot-secret-updater)
+
+The `Dependabot` configuration is defined in the `.github/dependabot.yml` file. 
+
+For more details about `Dependabot`, check the [official documentation](https://docs.github.com/en/code-security/dependabot/dependabot-version-updates/configuration-options-for-the-dependabot.yml-file#assignees).
