@@ -18,7 +18,7 @@ snowflake-connector-python = "^3.12.4"
 pandas = "^2.0.3"
 
 [tool.poetry.dev-dependencies]
-mypy = "^1.1.1"
+mypy = "^1.13.0"
 pre-commit = "^2.7.1"
 black = "^24.8.0"
 pytest-cov = "^2.10.1"
