@@ -13,7 +13,7 @@ priority = "explicit"
 [tool.poetry.dependencies]
 python = "^3.8.16"
 pytest = "^6.1.1"
-pytest-mock = "^3.3.1"
+pytest-mock = "^3.14.0"
 snowflake-connector-python = "^3.12.4"
 pandas = "^2.0.3"
 
