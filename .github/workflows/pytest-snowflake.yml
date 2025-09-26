@@ -1,0 +1,138 @@
+name: Pytest Snowflake CI/CD Pipeline
+
+on:
+  push:
+
+env:
+  PYTHON_VERSION: "3.8.17"
+  POETRY_VERSION: "1.5.1"
+
+jobs:
+  build_and_test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install Poetry
+        uses: abatilo/actions-poetry@v2
+        with:
+          poetry-version: ${{ env.POETRY_VERSION }}
+
+      - name: Configure Poetry
+        run: |
+          poetry config virtualenvs.in-project true
+          poetry config installer.parallel false
+
+      - name: Cache Poetry dependencies
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: python-${{ env.PYTHON_VERSION }}-pytest-snowflake-v2-${{ hashFiles('poetry.lock') }}
+          restore-keys: |
+            python-${{ env.PYTHON_VERSION }}-pytest-snowflake-v2-
+
+      - name: Get Read Only CodeArtifact token
+        uses: Flatbook/actions/codeartifact-token@v1
+        with:
+          env-var-name: POETRY_HTTP_BASIC_SONDER_PASSWORD
+
+      - name: Set CodeArtifact username
+        run: echo "POETRY_HTTP_BASIC_SONDER_USERNAME=aws" >> $GITHUB_ENV
+
+      - name: Install dependencies
+        run: poetry install --no-ansi --sync
+
+      - name: Run code validation
+        run: |
+          poetry run isort --check .
+          poetry run black --check .
+          poetry run mypy pytest_snowflake tests
+          poetry run flake8 --statistics .
+
+      - name: Run tests
+        run: |
+          poetry run coverage run --source=pytest_snowflake -m pytest tests/
+          poetry run coverage xml
+
+  publish_package:
+    needs: build_and_test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    if: startsWith(github.ref, 'refs/tags/') && contains(github.ref, 'b') || github.ref == 'refs/heads/main'
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Install Poetry
+        uses: abatilo/actions-poetry@v2
+        with:
+          poetry-version: ${{ env.POETRY_VERSION }}
+
+      - name: Configure Poetry
+        run: |
+          poetry config virtualenvs.in-project true
+          poetry config installer.parallel false
+
+      - name: Cache Poetry dependencies
+        uses: actions/cache@v4
+        with:
+          path: .venv
+          key: python-${{ env.PYTHON_VERSION }}-pytest-snowflake-v2-${{ hashFiles('poetry.lock') }}
+          restore-keys: |
+            python-${{ env.PYTHON_VERSION }}-pytest-snowflake-v2-
+
+      - name: Assume publisher role for CodeArtifact
+        uses: Flatbook/actions/assume-role@v1
+        with:
+          role-name: python-artifact-publisher
+
+      - name: Get Publisher CodeArtifact token
+        run: |
+          TOKEN=$(aws codeartifact get-authorization-token \
+            --domain sonder-prod \
+            --domain-owner 111664848662 \
+            --region us-east-1 \
+            --query authorizationToken \
+            --output text)
+          echo "::add-mask::$TOKEN"
+          echo "POETRY_HTTP_BASIC_SONDER_USERNAME=aws" >> $GITHUB_ENV
+          echo "POETRY_HTTP_BASIC_SONDER_PASSWORD=${TOKEN}" >> $GITHUB_ENV
+
+      - name: Install dependencies
+        run: poetry install --no-ansi --sync
+
+      - name: Build and publish package
+        run: |
+          if [ -n "${{ github.ref_type == 'tag' && github.ref_name || '' }}" ]; then
+            poetry version ${{ github.ref_name }}
+            allow_prerelease="--allow-prerelease"
+          fi
+
+          poetry config repositories.sonder-publish https://sonder-prod-111664848662.d.codeartifact.us-east-1.amazonaws.com/pypi/sonder-python/
+          poetry build
+
+          poetry run safe-publish \
+              --package-name=pytest-snowflake \
+              --version=$(poetry version -s) \
+              --repository=sonder-publish \
+              --username=${POETRY_HTTP_BASIC_SONDER_USERNAME} \
+              --password=${POETRY_HTTP_BASIC_SONDER_PASSWORD} \
+              ${allow_prerelease}
